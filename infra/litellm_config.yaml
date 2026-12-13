@@ -1,0 +1,24 @@
+# LiteLLM proxy config, mounted into the `litellm` service (docker-compose.yml).
+# Admin console: http://localhost:4000/ui  (login: admin / <LITELLM_MASTER_KEY>)
+#
+# Both KuberAI roles currently point at the local Ollama model. To use a hosted
+# model for one role, change its litellm_params, e.g.
+#   model: anthropic/claude-sonnet-5-5
+#   api_key: os.environ/ANTHROPIC_API_KEY
+model_list:
+  - model_name: kuber-analyst
+    litellm_params:
+      model: ollama_chat/qwen2.5:7b
+      api_base: os.environ/OLLAMA_API_BASE
+  - model_name: kuber-fast
+    litellm_params:
+      model: ollama_chat/qwen2.5:7b
+      api_base: os.environ/OLLAMA_API_BASE
+
+litellm_settings:
+  num_retries: 2
+  request_timeout: 120   # local 7B models can be slow on first load
+  drop_params: true
+
+general_settings:
+  master_key: os.environ/LITELLM_MASTER_KEY

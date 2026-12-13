@@ -1,0 +1,96 @@
+# KuberAI local stack.   docker compose up -d --build
+#
+#   postgres  :5432  -> DBs: litellm (proxy), kuberai (app, later stages)
+#   litellm   :4000  -> LLM gateway + console at http://localhost:4000/ui
+#   backend   :8000  -> KuberAI API, docs at http://localhost:8000/docs
+#   frontend  :3000  -> the terminal dashboard UI
+#
+# Ollama runs on the host (Docker on macOS has no GPU access) and is reached
+# at host.docker.internal:11434.
+
+x-env: &env
+  env_file: .env
+
+services:
+  postgres:
+    image: postgres:16-alpine
+    container_name: kuberai-postgres
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: kuber
+      POSTGRES_PASSWORD: kuber
+      POSTGRES_DB: litellm
+    ports:
+      - "5432:5432"
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+      - ./infra/postgres/init.sql:/docker-entrypoint-initdb.d/init.sql:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U kuber -d litellm"]
+      interval: 5s
+      retries: 20
+
+  litellm:
+    image: ghcr.io/berriai/litellm:main-stable
+    container_name: kuberai-litellm
+    restart: unless-stopped
+    <<: *env
+    environment:
+      DATABASE_URL: postgresql://kuber:kuber@postgres:5432/litellm
+      OLLAMA_API_BASE: http://host.docker.internal:11434
+      STORE_MODEL_IN_DB: "False"
+    command: ["--config", "/app/config.yaml", "--port", "4000"]
+    volumes:
+      - ./infra/litellm_config.yaml:/app/config.yaml:ro
+    ports:
+      - "4000:4000"
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+    depends_on:
+      postgres:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:4000/health/liveliness')"]
+      interval: 10s
+      start_period: 60s
+      retries: 20
+
+  frontend:
+    build: ./frontend
+    container_name: kuberai-frontend
+    restart: unless-stopped
+    environment:
+      VITE_API_TARGET: http://backend:8000   # vite dev-server proxies /api and /health here
+      CHOKIDAR_USEPOLLING: "true"             # reliable HMR over a bind mount on macOS
+    command: ["npm", "run", "dev", "--", "--host", "0.0.0.0"]
+    volumes:
+      - ./frontend/src:/app/src
+      - ./frontend/index.html:/app/index.html
+      - ./frontend/vite.config.ts:/app/vite.config.ts
+    ports:
+      - "3000:3000"
+    depends_on:
+      - backend
+
+  backend:
+    build: ./backend
+    container_name: kuberai-backend
+    restart: unless-stopped
+    <<: *env
+    environment:
+      KUBER_LITELLM_PROXY_URL: http://litellm:4000
+      KUBER_DATABASE_URL: postgresql://kuber:kuber@postgres:5432/kuberai
+    # Dev: live-reload from the mounted source.
+    command: ["uvicorn", "kuberai.main:app", "--host", "0.0.0.0", "--port", "8000", "--reload"]
+    volumes:
+      - ./backend/kuberai:/app/kuberai
+    ports:
+      - "8000:8000"
+    depends_on:
+      postgres:
+        condition: service_healthy
+      litellm:
+        condition: service_healthy
+
+volumes:
+  pgdata:

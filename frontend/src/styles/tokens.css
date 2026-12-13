@@ -1,0 +1,113 @@
+/* ============================================================================
+   KuberAI design tokens.
+
+   COLOR RULES (enforced by convention; keep them true):
+   - ACCENT (emerald) is for CHROME ONLY: actions, selected state, focus,
+     the command bar, active borders. Never on data values.
+   - SEMANTIC pos/neg (green/red) is for SIGNED DATA ONLY: gains/losses,
+     deltas, anomalies — and always paired with a +/- sign or ▲/▼ glyph,
+     never color alone. This is why the emerald accent and the gain green
+     never appear on the same kind of element, so they can't be confused.
+   - CATEGORICAL (--cat-*) is for chart series only: no green, no red, no
+     emerald — so a category is never mistaken for the accent or a signal.
+   ========================================================================== */
+
+:root {
+  --font-sans: "Inter Variable", system-ui, -apple-system, "Segoe UI", sans-serif;
+  --font-mono: "JetBrains Mono Variable", ui-monospace, "SF Mono", Menlo, monospace;
+
+  /* type scale */
+  --fs-micro: 10px;
+  --fs-xs: 11px;
+  --fs-sm: 12px;
+  --fs-md: 13px;
+  --fs-lg: 15px;
+  --fs-xl: 20px;
+  --fs-hero: 34px;
+
+  /* spacing / geometry — tight, terminal-dense */
+  --sp-1: 4px;  --sp-2: 8px;  --sp-3: 12px; --sp-4: 16px; --sp-5: 24px; --sp-6: 32px;
+  --radius: 4px;
+  --hair: 1px;
+
+  --ease: cubic-bezier(0.2, 0, 0, 1);
+}
+
+/* ---------------------------------------------------------------- LIGHT --- */
+:root[data-theme="light"] {
+  color-scheme: light;
+
+  --bg: #f9f9f9;            /* page plane */
+  --surface: #ffffff;       /* panels */
+  --surface-2: #f3f4f5;     /* insets, hovers */
+  --surface-sunken: #eef0f1;
+
+  --border: #e5e7e9;        /* hairline */
+  --border-strong: #d4d7da;
+  --grid: #eceef0;          /* chart gridlines */
+
+  --text: #16181c;
+  --text-2: #5b6168;        /* secondary */
+  --text-3: #8a9097;        /* tertiary / axis ticks */
+  --text-inv: #ffffff;
+
+  /* accent — emerald, chrome only */
+  --accent: #059669;
+  --accent-hover: #047857;
+  --accent-weak: #e7f5ef;   /* selected row wash */
+  --accent-ring: rgba(5, 150, 105, 0.35);
+  --on-accent: #ffffff;
+
+  /* semantic — signed data only (paired with sign/arrow) */
+  --pos: #15803d;           /* gain — pure green, hue clear of emerald */
+  --pos-weak: #e8f4ec;
+  --neg: #dc2626;           /* loss */
+  --neg-weak: #fdeaea;
+  --warn: #b45309;          /* attention / new category */
+  --warn-weak: #fbf0e1;
+
+  /* categorical — chart series only */
+  --cat-1: #257de0;  --cat-2: #f47230;  --cat-3: #6a4ce2;
+  --cat-4: #ee7fac;  --cat-5: #f2a600;
+
+  --shadow: 0 1px 2px rgba(16, 24, 40, 0.04);
+}
+
+/* ----------------------------------------------------------------- DARK --- */
+/* "terminal mode" — near-black plane, panels a touch lifted */
+:root[data-theme="dark"] {
+  color-scheme: dark;
+
+  --bg: #0b0d10;
+  --surface: #0f1115;
+  --surface-2: #161a20;
+  --surface-sunken: #0a0c0f;
+
+  --border: #20262e;
+  --border-strong: #2b323c;
+  --grid: #1a1f26;
+
+  --text: #e6e9ee;
+  --text-2: #9aa3ad;
+  --text-3: #6b7580;
+  --text-inv: #0b0d10;
+
+  --accent: #10b981;
+  --accent-hover: #34d399;
+  --accent-weak: #0e2a22;
+  --accent-ring: rgba(16, 185, 129, 0.45);
+  --on-accent: #04110c;
+
+  --pos: #22c55e;
+  --pos-weak: #0f2a1a;
+  --neg: #f87171;
+  --neg-weak: #2a1414;
+  --warn: #f5a524;
+  --warn-weak: #2a2008;
+
+  /* categorical stepped for the dark surface */
+  --cat-1: #338ced;  --cat-2: #e76624;  --cat-3: #9887ef;
+  --cat-4: #e24d8b;  --cat-5: #d28e05;
+
+  --shadow: none;
+}
