@@ -19,11 +19,12 @@ KuberAI/
 │   └── src/
 │       ├── styles/tokens.css #   design system: light + "terminal mode" dark
 │       ├── theme/            #   theme provider (persisted, system-aware)
-│       ├── components/       #   TopBar, TickerBar, CommandBar (⌘K), Panel, KpiTile
-│       ├── charts/           #   custom SVG: AreaChart, CategoryBars
-│       ├── panels/           #   RecordsTable
+│       ├── components/       #   Sidebar, TopBar, CommandBar (⌘K), Panel, KpiCard
+│       ├── charts/           #   custom SVG: CashflowChart (trend + forecast band)
+│       ├── panels/           #   SpendByCategory, ReceivablesAging, AlertsInsights, AgentCard
+│       ├── pages/            #   HomePage, IngestionPage (upload wizard), RecordsPage
 │       ├── lib/              #   api.ts (-> backend), format.ts (INR, tabular)
-│       └── data/mock.ts      #   placeholder figures until the data stage
+│       └── data/mock.ts      #   placeholder dashboard figures until it reads real data
 └── backend/
     ├── Dockerfile
     ├── pyproject.toml        # uv project
@@ -40,9 +41,15 @@ KuberAI/
     │   │   ├── graph.py      #   build_graph()
     │   │   └── specialists/  #   cashflow, spend, records, dashboard
     │   ├── dashboard/        # widget spec schema (agent <-> UI contract)
-    │   ├── tools/            # agent tools (later)
-    │   ├── db/               # persistence (later)
-    │   └── api/routes/       # /health, /api/llm/ping, /api/chat
+    │   ├── ingestion/        # CSV/XLSX -> KuberAI record pipeline
+    │   │   ├── schema.py      #   the canonical record schema (FIELDS)
+    │   │   ├── parser.py      #   read CSV/XLSX into headers + raw rows
+    │   │   ├── mapping.py     #   suggest header -> field mapping (heuristic + LLM fallback)
+    │   │   ├── template.py    #   downloadable template generator
+    │   │   ├── validate.py    #   transform + validate raw rows
+    │   │   └── service.py     #   commit validated rows to Postgres
+    │   ├── db/                # Postgres (SQLAlchemy Core): engine.py, models.py (`records` table)
+    │   └── api/routes/        # /health, /api/llm/ping, /api/chat, /api/ingestion/*, /api/records
     └── tests/
 ```
 
@@ -108,6 +115,30 @@ cd frontend && npm install
 npm run dev        # http://localhost:3000, proxies /api to the backend on :8000
 npm run build      # type-check + production build
 ```
+
+## Ingestion
+
+The **Ingestion** tab is how a firm's spreadsheets get into KuberAI. Three things share
+one pipeline (`backend/kuberai/ingestion/`): `parse -> suggest mapping -> validate -> commit`.
+
+1. **Template download** — `GET /api/ingestion/template.{csv,xlsx}`: the canonical KuberAI
+   schema (`date, type, party, category, amount, gst_amount, tds_amount, currency, status,
+   due_date, paid_date, account, reference, notes`) with example rows.
+2. **Reformatter** — upload any CSV/XLSX; headers are auto-mapped to the schema (alias
+   matching first, falling back to one `fast`-role LLM call for anything left unmapped),
+   then `POST /api/ingestion/reformat` downloads it rewritten in KuberAI's format.
+3. **Ingestor** — the same upload + mapping, but the mapped rows are shown in an editable
+   preview table with per-cell validation errors; `POST /api/ingestion/commit` writes the
+   valid rows into Postgres (`records` table) and they show up in the **Records** tab.
+
+No file is stored server-side between steps — the frontend holds the rows in memory and
+resends them (with the current mapping) on each step, so re-mapping a column is just
+another `/transform` call, not a re-upload. Amounts are inclusive of tax (`gst_amount` is
+part of `amount`; `tds_amount` is withheld separately), matching how Indian MSMEs invoice.
+
+No migration tool yet: the `records` table is created on backend startup if missing
+(`db/engine.py::init_models`). Swap for Alembic once the schema needs real migrations
+rather than additive columns.
 
 ## Agent graph
 

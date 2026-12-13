@@ -1,18 +1,20 @@
 import { company } from "../data/mock";
+import type { View } from "../App";
 
-interface NavItem { label: string; icon: string; badge?: number; active?: boolean; }
+interface NavItem { label: string; icon: string; badge?: number; view?: View; }
 const NAV: NavItem[] = [
-  { label: "Home", icon: "⌂", active: true },
+  { label: "Home", icon: "⌂", view: "home" },
   { label: "Cashflow", icon: "≈" },
   { label: "Spend", icon: "◧" },
   { label: "Receivables", icon: "⊘" },
-  { label: "Records", icon: "▤" },
+  { label: "Ingestion", icon: "⇪", view: "ingestion" },
+  { label: "Records", icon: "▤", view: "records" },
   { label: "Alerts", icon: "◔", badge: 3 },
   { label: "Reports", icon: "▦" },
   { label: "Settings", icon: "⚙" },
 ];
 
-export default function Sidebar() {
+export default function Sidebar({ view, onNavigate }: { view: View; onNavigate: (v: View) => void }) {
   return (
     <aside style={{
       width: 208, flexShrink: 0, display: "flex", flexDirection: "column",
@@ -25,25 +27,30 @@ export default function Sidebar() {
       </div>
 
       <nav style={{ padding: "6px 10px", display: "flex", flexDirection: "column", gap: 2 }}>
-        {NAV.map((n) => (
-          <button key={n.label} style={{
-            display: "flex", alignItems: "center", gap: 11, padding: "8px 10px",
-            borderRadius: "var(--radius-sm)", border: "none", textAlign: "left",
-            background: n.active ? "var(--accent-weak)" : "transparent",
-            color: n.active ? "var(--accent-hover)" : "var(--text-2)",
-            fontSize: "var(--fs-md)", fontWeight: n.active ? 600 : 500, position: "relative",
-          }}
-            onMouseEnter={(e) => { if (!n.active) e.currentTarget.style.background = "var(--surface-2)"; }}
-            onMouseLeave={(e) => { if (!n.active) e.currentTarget.style.background = "transparent"; }}>
-            <span style={{ width: 16, textAlign: "center", fontSize: 15, opacity: 0.9 }}>{n.icon}</span>
-            {n.label}
-            {n.badge && (
-              <span className="mono" style={{ marginLeft: "auto", fontSize: "var(--fs-micro)",
-                minWidth: 16, height: 16, padding: "0 4px", borderRadius: 8, background: "var(--accent)",
-                color: "var(--on-accent)", display: "grid", placeItems: "center" }}>{n.badge}</span>
-            )}
-          </button>
-        ))}
+        {NAV.map((n) => {
+          const active = n.view === view;
+          const clickable = !!n.view;
+          return (
+            <button key={n.label} disabled={!clickable} onClick={() => n.view && onNavigate(n.view)} style={{
+              display: "flex", alignItems: "center", gap: 11, padding: "8px 10px",
+              borderRadius: "var(--radius-sm)", border: "none", textAlign: "left",
+              background: active ? "var(--accent-weak)" : "transparent",
+              color: active ? "var(--accent-hover)" : clickable ? "var(--text-2)" : "var(--text-3)",
+              fontSize: "var(--fs-md)", fontWeight: active ? 600 : 500, position: "relative",
+              opacity: clickable ? 1 : 0.55, cursor: clickable ? "pointer" : "default",
+            }}
+              onMouseEnter={(e) => { if (!active && clickable) e.currentTarget.style.background = "var(--surface-2)"; }}
+              onMouseLeave={(e) => { if (!active) e.currentTarget.style.background = "transparent"; }}>
+              <span style={{ width: 16, textAlign: "center", fontSize: 15, opacity: 0.9 }}>{n.icon}</span>
+              {n.label}
+              {n.badge && (
+                <span className="mono" style={{ marginLeft: "auto", fontSize: "var(--fs-micro)",
+                  minWidth: 16, height: 16, padding: "0 4px", borderRadius: 8, background: "var(--accent)",
+                  color: "var(--on-accent)", display: "grid", placeItems: "center" }}>{n.badge}</span>
+              )}
+            </button>
+          );
+        })}
       </nav>
 
       <div style={{ marginTop: "auto", padding: 12, borderTop: "1px solid var(--border)" }}>

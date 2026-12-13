@@ -1,14 +1,25 @@
 """FastAPI entry point:  uv run uvicorn kuberai.main:app --reload"""
 
+from contextlib import asynccontextmanager
+
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
 from kuberai import __version__
-from kuberai.api.routes import chat, health, llm
+from kuberai.api.routes import chat, health, ingestion, llm, records
+from kuberai.config import get_settings
+from kuberai.db.engine import init_models
+
+
+@asynccontextmanager
+async def lifespan(app: FastAPI):
+    if get_settings().database_url:
+        await init_models()
+    yield
 
 
 def create_app() -> FastAPI:
-    app = FastAPI(title="KuberAI", version=__version__)
+    app = FastAPI(title="KuberAI", version=__version__, lifespan=lifespan)
     app.add_middleware(
         CORSMiddleware,
         allow_origins=["http://localhost:3000", "http://localhost:5173"],
@@ -18,6 +29,8 @@ def create_app() -> FastAPI:
     app.include_router(health.router)
     app.include_router(llm.router)
     app.include_router(chat.router)
+    app.include_router(ingestion.router)
+    app.include_router(records.router)
     return app
 
 
