@@ -253,3 +253,95 @@ export async function updateOpeningBalance(
   if (!res.ok) throw new Error((await safeDetail(res)) ?? `update opening balance ${res.status}`);
   return res.json();
 }
+
+// ---------------------------------------------------------------- Clients --
+
+export interface Client {
+  id: string;
+  name: string;
+  email: string | null;
+  phone: string | null;
+  gstin: string | null;
+  billing_address: string | null;
+  notes: string | null;
+  created_at: string;
+}
+
+export async function getClients(): Promise<Client[]> {
+  const res = await fetch("/api/clients");
+  if (!res.ok) throw new Error((await safeDetail(res)) ?? `clients ${res.status}`);
+  return res.json();
+}
+
+export async function createClient(body: {
+  name: string; email?: string | null; phone?: string | null;
+  gstin?: string | null; billing_address?: string | null; notes?: string | null;
+}): Promise<Client[]> {
+  const res = await fetch("/api/clients", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(body),
+  });
+  if (!res.ok) throw new Error((await safeDetail(res)) ?? `create client ${res.status}`);
+  return res.json();
+}
+
+// --------------------------------------------------------------- Invoices --
+// An invoice always belongs to a client (enforced by the backend, not just
+// here) and mirrors into the ledger, so it feeds the same metric store as an
+// ingested record. "overdue" is derived server-side from due_date, never set
+// directly — see InvoiceStatus below.
+
+export type InvoiceStatus = "due" | "overdue" | "paid" | "cancelled";
+
+export interface Invoice {
+  id: string;
+  client_id: string;
+  client_name: string;
+  invoice_number: string;
+  issue_date: string;
+  due_date: string;
+  category: string;
+  amount: number;
+  gst_amount: number | null;
+  tds_amount: number | null;
+  currency: string;
+  status: InvoiceStatus;
+  paid_date: string | null;
+  account: string | null;
+  notes: string | null;
+  created_at: string;
+}
+
+export async function getInvoices(): Promise<Invoice[]> {
+  const res = await fetch("/api/invoices");
+  if (!res.ok) throw new Error((await safeDetail(res)) ?? `invoices ${res.status}`);
+  return res.json();
+}
+
+export async function createInvoice(body: {
+  client_id: string; invoice_number?: string | null; issue_date: string; due_date: string;
+  category?: string; amount: number; gst_amount?: number | null; tds_amount?: number | null;
+  currency?: string; notes?: string | null;
+}): Promise<Invoice[]> {
+  const res = await fetch("/api/invoices", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(body),
+  });
+  if (!res.ok) throw new Error((await safeDetail(res)) ?? `create invoice ${res.status}`);
+  return res.json();
+}
+
+export async function setInvoiceStatus(
+  invoiceId: string,
+  body: { status: "paid" | "cancelled" | "due"; paid_date?: string | null; account?: string | null },
+): Promise<Invoice[]> {
+  const res = await fetch(`/api/invoices/${invoiceId}/status`, {
+    method: "PATCH",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(body),
+  });
+  if (!res.ok) throw new Error((await safeDetail(res)) ?? `set invoice status ${res.status}`);
+  return res.json();
+}

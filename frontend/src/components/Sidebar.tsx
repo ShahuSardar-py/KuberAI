@@ -1,12 +1,13 @@
 import { company } from "../data/mock";
 import type { View } from "../App";
+import kuberIcon from "../theme/kuberai-icon.png";
 
 interface NavItem { label: string; icon: string; badge?: number; view?: View; }
 const NAV: NavItem[] = [
   { label: "Home", icon: "⌂", view: "home" },
   { label: "Cashflow", icon: "≈" },
   { label: "Spend", icon: "◧" },
-  { label: "Receivables", icon: "⊘" },
+  { label: "Receivables", icon: "⊘", view: "receivables" },
   { label: "Ingestion", icon: "⇪", view: "ingestion" },
   { label: "Records", icon: "▤", view: "records" },
   { label: "Alerts", icon: "◔", badge: 3 },
@@ -21,8 +22,10 @@ export default function Sidebar({ view, onNavigate }: { view: View; onNavigate: 
       background: "var(--surface)", borderRight: "1px solid var(--border)",
     }}>
       <div style={{ display: "flex", alignItems: "center", gap: 9, height: 56, padding: "0 18px" }}>
-        <div style={{ width: 20, height: 20, borderRadius: 5, background: "var(--accent)",
-          display: "grid", placeItems: "center", color: "var(--on-accent)", fontSize: 12 }}>✦</div>
+        <div style={{ width: 32, height: 32, borderRadius: "var(--radius-sm)", background: "#F9F8F4",
+          overflow: "hidden", display: "grid", placeItems: "center", flexShrink: 0 }}>
+          <img src={kuberIcon} alt="" style={{ width: "100%", height: "100%", objectFit: "cover" }} />
+        </div>
         <span style={{ fontWeight: 700, letterSpacing: "-0.01em", fontSize: "var(--fs-lg)" }}>KuberAI</span>
       </div>
 

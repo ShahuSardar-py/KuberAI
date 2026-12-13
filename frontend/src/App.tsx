@@ -6,9 +6,10 @@ import StatusBar from "./StatusBar";
 import HomePage from "./pages/HomePage";
 import IngestionPage from "./pages/IngestionPage";
 import RecordsPage from "./pages/RecordsPage";
+import ReceivablesPage from "./pages/ReceivablesPage";
 import SettingsPage from "./pages/SettingsPage";
 
-export type View = "home" | "ingestion" | "records" | "settings";
+export type View = "home" | "ingestion" | "records" | "receivables" | "settings";
 
 export default function App() {
   const [cmd, setCmd] = useState(false);
@@ -37,6 +38,7 @@ export default function App() {
           {view === "home" && <HomePage />}
           {view === "ingestion" && <IngestionPage />}
           {view === "records" && <RecordsPage />}
+          {view === "receivables" && <ReceivablesPage />}
           {view === "settings" && <SettingsPage />}
         </main>
 

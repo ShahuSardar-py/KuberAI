@@ -112,3 +112,51 @@ accounts = Table(
     Column("created_at", DateTime(timezone=True), server_default=func.now(), nullable=False),
     UniqueConstraint("tenant_id", "workspace_id", "name", name="uq_account_scope_name"),
 )
+
+
+# ---------------------------------------------------------------------------
+# Clients & invoices: an invoice always belongs to a client (FK, ondelete
+# RESTRICT — a client with invoices can't be deleted), enforcing "invoice
+# can't exist without client" at the database level, not just in the API.
+# Each invoice mirrors itself into `records` (type="invoice") via record_id,
+# so it is picked up by the existing metric store exactly like a CSV row.
+# ---------------------------------------------------------------------------
+
+clients = Table(
+    "clients",
+    metadata,
+    Column("id", UUID(as_uuid=True), primary_key=True, default=uuid.uuid4),
+    Column("tenant_id", String(64), nullable=False, server_default="default"),
+    Column("workspace_id", String(64), nullable=False, server_default="default"),
+    Column("name", String(255), nullable=False),
+    Column("email", String(255), nullable=True),
+    Column("phone", String(32), nullable=True),
+    Column("gstin", String(32), nullable=True),
+    Column("billing_address", Text, nullable=True),
+    Column("notes", Text, nullable=True),
+    Column("created_at", DateTime(timezone=True), server_default=func.now(), nullable=False),
+)
+
+invoices = Table(
+    "invoices",
+    metadata,
+    Column("id", UUID(as_uuid=True), primary_key=True, default=uuid.uuid4),
+    Column("tenant_id", String(64), nullable=False, server_default="default"),
+    Column("workspace_id", String(64), nullable=False, server_default="default"),
+    Column("client_id", UUID(as_uuid=True), ForeignKey("clients.id", ondelete="RESTRICT"), nullable=False),
+    Column("record_id", UUID(as_uuid=True), ForeignKey("records.id", ondelete="SET NULL"), nullable=True),
+    Column("invoice_number", String(64), nullable=False),
+    Column("issue_date", Date, nullable=False),
+    Column("due_date", Date, nullable=False),
+    Column("category", String(128), nullable=False, server_default="Services"),
+    Column("amount", DECIMAL(14, 2), nullable=False),
+    Column("gst_amount", DECIMAL(14, 2), nullable=True),
+    Column("tds_amount", DECIMAL(14, 2), nullable=True),
+    Column("currency", String(8), nullable=False, server_default="INR"),
+    Column("status", String(16), nullable=False, server_default="due"),  # due | overdue | paid | cancelled
+    Column("paid_date", Date, nullable=True),
+    Column("account", String(128), nullable=True),
+    Column("notes", Text, nullable=True),
+    Column("created_at", DateTime(timezone=True), server_default=func.now(), nullable=False),
+    UniqueConstraint("tenant_id", "workspace_id", "invoice_number", name="uq_invoice_scope_number"),
+)
