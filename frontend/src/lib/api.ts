@@ -80,14 +80,28 @@ export interface TransformResponse {
   error_count: number;
 }
 
-export async function transformRows(rows: Record<string, string>[], mapping: RowMapping): Promise<TransformResponse> {
+// Row index -> field name -> user-typed value. Lets the preview table fix a
+// single bad cell (e.g. a missing date) instead of the whole row being skipped.
+export type Overrides = Record<number, Record<string, string>>;
+
+export async function transformRows(
+  rows: Record<string, string>[],
+  mapping: RowMapping,
+  overrides: Overrides = {},
+): Promise<TransformResponse> {
   const res = await fetch("/api/ingestion/transform", {
     method: "POST",
     headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ rows, mapping }),
+    body: JSON.stringify({ rows, mapping, overrides: toStringKeys(overrides) }),
   });
   if (!res.ok) throw new Error((await safeDetail(res)) ?? `transform ${res.status}`);
   return res.json();
+}
+
+function toStringKeys(overrides: Overrides): Record<string, Record<string, string>> {
+  const out: Record<string, Record<string, string>> = {};
+  for (const [k, v] of Object.entries(overrides)) out[String(k)] = v;
+  return out;
 }
 
 export async function commitRows(rows: Record<string, string | null>[]): Promise<{ ingested: number }> {

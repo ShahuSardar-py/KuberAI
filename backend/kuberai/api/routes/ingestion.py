@@ -82,6 +82,10 @@ async def upload(file: UploadFile) -> UploadResponse:
 class TransformRequest(BaseModel):
     rows: list[dict[str, str]]
     mapping: Mapping
+    # Row index (as string — JSON object keys must be) -> field name -> user-typed
+    # value. Lets the preview table fix a single bad cell instead of the whole
+    # row being skipped.
+    overrides: dict[str, dict[str, str]] = {}
 
 
 class TransformedRow(BaseModel):
@@ -99,7 +103,8 @@ class TransformResponse(BaseModel):
 
 @router.post("/transform", response_model=TransformResponse)
 def transform(req: TransformRequest) -> TransformResponse:
-    results = transform_rows(req.rows, req.mapping)
+    overrides = {int(k): v for k, v in req.overrides.items()}
+    results = transform_rows(req.rows, req.mapping, overrides)
     out = [TransformedRow(index=r.index, ok=r.ok, data=r.data, errors=r.errors) for r in results]
     return TransformResponse(
         rows=out,
@@ -111,7 +116,8 @@ def transform(req: TransformRequest) -> TransformResponse:
 @router.post("/reformat")
 def reformat(req: TransformRequest) -> StreamingResponse:
     """Download the uploaded file re-written in KuberAI's format (the 'reformatter')."""
-    results = transform_rows(req.rows, req.mapping)
+    overrides = {int(k): v for k, v in req.overrides.items()}
+    results = transform_rows(req.rows, req.mapping, overrides)
     headers = header_row()
     buf = io.StringIO()
     w = csv.DictWriter(buf, fieldnames=headers)

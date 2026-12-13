@@ -23,17 +23,37 @@ class RowResult:
 
 
 def _parse_date(raw: str) -> date:
-    return dateparser.parse(raw, dayfirst=True).date()
+    # ISO (YYYY-MM-DD) first and exact: dayfirst=True otherwise misreads it (it
+    # swapped day/month on an unambiguous ISO string in testing). Anything else
+    # (DD/MM/YYYY, "1 Dec 2026", ...) goes through dateutil with dayfirst=True,
+    # which is what Indian-format uploads need.
+    try:
+        return date.fromisoformat(raw)
+    except ValueError:
+        pass
+    return dateparser.parse(raw, dayfirst=True, yearfirst=True).date()
 
 
-def transform_row(index: int, raw: dict[str, str], mapping: Mapping) -> RowResult:
+def transform_row(
+    index: int,
+    raw: dict[str, str],
+    mapping: Mapping,
+    overrides: dict[str, str] | None = None,
+) -> RowResult:
+    """`overrides` (field name -> user-typed value) take priority over the mapped
+    cell — this is how the preview table lets someone fix a missing/bad value
+    by hand instead of having the whole row silently skipped."""
     values: dict[str, object] = {}
     errors: dict[str, str] = {}
+    overrides = overrides or {}
 
     for field_name, spec in FIELDS_BY_NAME.items():
-        header = mapping.get(field_name)
-        cell = raw.get(header, "") if header else ""
-        cell = (cell or "").strip()
+        if field_name in overrides:
+            cell = (overrides[field_name] or "").strip()
+        else:
+            header = mapping.get(field_name)
+            cell = raw.get(header, "") if header else ""
+            cell = (cell or "").strip()
 
         if not cell:
             if spec.required:
@@ -76,5 +96,10 @@ def transform_row(index: int, raw: dict[str, str], mapping: Mapping) -> RowResul
     return result
 
 
-def transform_rows(rows: list[dict[str, str]], mapping: Mapping) -> list[RowResult]:
-    return [transform_row(i, row, mapping) for i, row in enumerate(rows)]
+def transform_rows(
+    rows: list[dict[str, str]],
+    mapping: Mapping,
+    overrides: dict[int, dict[str, str]] | None = None,
+) -> list[RowResult]:
+    overrides = overrides or {}
+    return [transform_row(i, row, mapping, overrides.get(i)) for i, row in enumerate(rows)]

@@ -1,12 +1,13 @@
 import { useEffect, useMemo, useState } from "react";
 import {
   commitRows, downloadReformatted, downloadTemplate, getIngestionSchema,
-  transformRows, uploadFile, type FieldSpec, type RowMapping,
+  transformRows, uploadFile, type FieldSpec, type Overrides, type RowMapping,
   type TransformResponse, type UploadResponse,
 } from "../lib/api";
 import Panel from "../components/Panel";
 
 type Step = "upload" | "map" | "preview" | "done";
+const PREVIEW_FIELDS = ["date", "type", "party", "category", "amount", "status"] as const;
 
 export default function IngestionPage() {
   const [step, setStep] = useState<Step>("upload");
@@ -14,7 +15,9 @@ export default function IngestionPage() {
   const [upload, setUpload] = useState<UploadResponse | null>(null);
   const [mapping, setMapping] = useState<RowMapping>({});
   const [result, setResult] = useState<TransformResponse | null>(null);
+  const [overrides, setOverrides] = useState<Overrides>({});
   const [busy, setBusy] = useState(false);
+  const [revalidating, setRevalidating] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [ingestedCount, setIngestedCount] = useState(0);
   const [dragOver, setDragOver] = useState(false);
@@ -41,13 +44,30 @@ export default function IngestionPage() {
     setBusy(true);
     setError(null);
     try {
-      const res = await transformRows(upload.rows, mapping);
+      const res = await transformRows(upload.rows, mapping, overrides);
       setResult(res);
       setStep("preview");
     } catch (e) {
       setError(String(e));
     } finally {
       setBusy(false);
+    }
+  }
+
+  /** A user typed into a bad cell — store it and re-validate just that batch
+   * (not the whole upload again) so the row can pass without being skipped. */
+  async function setOverrideAndRevalidate(rowIndex: number, field: string, value: string) {
+    const next: Overrides = { ...overrides, [rowIndex]: { ...overrides[rowIndex], [field]: value } };
+    setOverrides(next);
+    if (!upload) return;
+    setRevalidating(true);
+    try {
+      const res = await transformRows(upload.rows, mapping, next);
+      setResult(res);
+    } catch (e) {
+      setError(String(e));
+    } finally {
+      setRevalidating(false);
     }
   }
 
@@ -68,7 +88,8 @@ export default function IngestionPage() {
   }
 
   function reset() {
-    setStep("upload"); setUpload(null); setMapping({}); setResult(null); setError(null); setIngestedCount(0);
+    setStep("upload"); setUpload(null); setMapping({}); setResult(null); setOverrides({});
+    setError(null); setIngestedCount(0);
   }
 
   const requiredUnmapped = useMemo(
@@ -188,14 +209,16 @@ export default function IngestionPage() {
 
       {step === "preview" && result && (
         <Panel title="3 · Preview & ingest" badge={`${result.valid_count} valid · ${result.error_count} errors`}>
+          <p style={{ fontSize: "var(--fs-sm)", color: "var(--text-2)", marginBottom: 10 }}>
+            Cells outlined in red failed validation — click one and type a value to fix it.
+            A row with no remaining errors is picked up for ingestion automatically.
+          </p>
           <div style={{ maxHeight: 420, overflow: "auto", border: "1px solid var(--border)", borderRadius: "var(--radius-sm)" }}>
             <table className="num" style={{ width: "100%", borderCollapse: "collapse", fontSize: "var(--fs-xs)" }}>
               <thead style={{ position: "sticky", top: 0, background: "var(--surface-2)" }}>
                 <tr>
                   <th style={th}>#</th>
-                  {["date", "type", "party", "category", "amount", "status"].map((c) => (
-                    <th key={c} style={th}>{c}</th>
-                  ))}
+                  {PREVIEW_FIELDS.map((c) => <th key={c} style={th}>{c}</th>)}
                   <th style={th}>issues</th>
                 </tr>
               </thead>
@@ -206,10 +229,14 @@ export default function IngestionPage() {
                     background: r.ok ? "transparent" : "var(--neg-weak)",
                   }}>
                     <td style={td}>{r.index + 1}</td>
-                    {["date", "type", "party", "category", "amount", "status"].map((c) => (
-                      <td key={c} style={{ ...td, color: r.errors[c] ? "var(--neg)" : "var(--text)" }}
-                        title={r.errors[c] ?? ""}>
-                        {r.data?.[c] ?? "—"}
+                    {PREVIEW_FIELDS.map((c) => (
+                      <td key={c} style={{ ...td, padding: 2 }}>
+                        <EditableCell
+                          value={overrides[r.index]?.[c] ?? r.data?.[c] ?? ""}
+                          hasError={!!r.errors[c]}
+                          errorMessage={r.errors[c]}
+                          onCommit={(v) => setOverrideAndRevalidate(r.index, c, v)}
+                        />
                       </td>
                     ))}
                     <td style={{ ...td, color: "var(--neg)", fontFamily: "var(--font-sans)" }}>
@@ -226,9 +253,10 @@ export default function IngestionPage() {
             </button>
             <button onClick={() => setStep("map")} style={btnGhost}>← Back to mapping</button>
             <button onClick={reset} style={btnGhost}>Start over</button>
-            {result.error_count > 0 && (
+            {revalidating && <span className="mono" style={{ fontSize: "var(--fs-xs)", color: "var(--accent)" }}>revalidating…</span>}
+            {result.error_count > 0 && !revalidating && (
               <span style={{ fontSize: "var(--fs-xs)", color: "var(--text-3)" }}>
-                Rows with errors are skipped — fix the source file or re-map and try again.
+                Rows still showing errors are skipped on ingest — nothing is dropped silently.
               </span>
             )}
           </div>
@@ -292,3 +320,30 @@ const btnGhost: React.CSSProperties = {
 };
 const th: React.CSSProperties = { textAlign: "left", padding: "7px 10px", fontWeight: 500, color: "var(--text-3)" };
 const td: React.CSSProperties = { padding: "6px 10px", whiteSpace: "nowrap" };
+
+/** A single preview-table cell. Typing is local only (no network per keystroke);
+ * the edit commits — and triggers revalidation — on blur or Enter. */
+function EditableCell({
+  value, hasError, errorMessage, onCommit,
+}: { value: string; hasError: boolean; errorMessage?: string; onCommit: (v: string) => void }) {
+  const [draft, setDraft] = useState(value);
+  useEffect(() => setDraft(value), [value]);
+
+  return (
+    <input
+      value={draft}
+      title={errorMessage ?? ""}
+      onChange={(e) => setDraft(e.target.value)}
+      onBlur={() => { if (draft !== value) onCommit(draft); }}
+      onKeyDown={(e) => { if (e.key === "Enter") e.currentTarget.blur(); }}
+      className="num"
+      style={{
+        width: "100%", minWidth: 80, height: 26, padding: "0 6px", fontSize: "var(--fs-xs)",
+        background: hasError ? "var(--surface)" : "transparent",
+        border: hasError ? "1px solid var(--neg)" : "1px solid transparent",
+        borderRadius: 4, color: hasError ? "var(--neg)" : "var(--text)",
+      }}
+      onFocus={(e) => (e.currentTarget.style.borderColor = "var(--accent)")}
+    />
+  );
+}

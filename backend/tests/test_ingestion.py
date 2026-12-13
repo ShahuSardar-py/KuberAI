@@ -99,3 +99,56 @@ def test_to_db_row_converts_json_strings_to_native_types():
     assert out["gst_amount"] == Decimal(18000)
     assert out["tds_amount"] is None
     assert out["party"] == "Acme"
+
+
+def test_override_fixes_missing_required_field():
+    mapping = {"type": "T", "party": "P", "category": "C", "amount": "A"}  # no date column at all
+    raw = {"T": "invoice", "P": "Acme", "C": "x", "A": "100"}
+    r = transform_row(0, raw, mapping, overrides={"date": "2026-12-01"})
+    assert r.ok, r.errors
+    assert r.data["date"] == "2026-12-01"
+
+
+def test_override_fixes_bad_amount_without_losing_other_fields():
+    mapping = {"date": "D", "type": "T", "party": "P", "category": "C", "amount": "A"}
+    raw = {"D": "2026-12-01", "T": "invoice", "P": "Acme", "C": "x", "A": "not-a-number"}
+    r = transform_row(0, raw, mapping, overrides={"amount": "100"})
+    assert r.ok, r.errors
+    assert r.data["amount"] == "100"
+    assert r.data["party"] == "Acme"
+
+
+def test_override_takes_priority_over_mapped_cell():
+    mapping = {"date": "D", "type": "T", "party": "P", "category": "C", "amount": "A"}
+    raw = {"D": "2026-12-01", "T": "invoice", "P": "Acme", "C": "x", "A": "100"}
+    r = transform_row(0, raw, mapping, overrides={"amount": "999"})
+    assert r.ok
+    assert r.data["amount"] == "999"
+
+
+def test_transform_rows_applies_per_row_overrides():
+    mapping = {"date": "D", "type": "T", "party": "P", "category": "C", "amount": "A"}
+    rows = [
+        {"D": "", "T": "invoice", "P": "Acme", "C": "x", "A": "100"},
+        {"D": "2026-12-01", "T": "invoice", "P": "Acme", "C": "x", "A": "100"},
+    ]
+    results = transform_rows(rows, mapping, overrides={0: {"date": "2026-12-05"}})
+    assert results[0].ok and results[0].data["date"] == "2026-12-05"
+    assert results[1].ok
+
+
+def test_iso_date_not_misread_as_dayfirst():
+    """Regression: dayfirst=True must not swap day/month on an unambiguous ISO date."""
+    mapping = {"date": "D", "type": "T", "party": "P", "category": "C", "amount": "A"}
+    raw = {"D": "2026-12-05", "T": "invoice", "P": "Acme", "C": "x", "A": "100"}
+    r = transform_row(0, raw, mapping)
+    assert r.ok, r.errors
+    assert r.data["date"] == "2026-12-05"
+
+
+def test_ddmmyyyy_still_parsed_dayfirst():
+    mapping = {"date": "D", "type": "T", "party": "P", "category": "C", "amount": "A"}
+    raw = {"D": "05/12/2026", "T": "invoice", "P": "Acme", "C": "x", "A": "100"}
+    r = transform_row(0, raw, mapping)
+    assert r.ok, r.errors
+    assert r.data["date"] == "2026-12-05"
