@@ -2,7 +2,7 @@
 
 For now a specialist is a single LLM call with a system prompt. Later stages give
 each one tools (ledger queries, invoice parsing, widget creation) and turn it into
-a tool-calling ReAct subgraph, without changing how the supervisor sees it.
+a tool-calling ReAct subgraph, without changing how the orchestrator sees it.
 """
 
 from __future__ import annotations
@@ -22,8 +22,8 @@ LLMFactory = Callable[[ModelRole], BaseChatModel]
 
 @dataclass(frozen=True)
 class Specialist:
-    name: str  # graph node name; also what the supervisor routes to
-    description: str  # shown to the supervisor to help it route
+    name: str  # graph node name; also what the orchestrator hands off to
+    description: str  # shown to the orchestrator to help it hand off
     system_prompt: str
     role: ModelRole = ModelRole.ANALYST
     tools: tuple[BaseTool, ...] = field(default_factory=tuple)
@@ -44,7 +44,8 @@ def to_agent_view(messages: list[AnyMessage], self_name: str) -> list[AnyMessage
 def make_specialist_node(spec: Specialist, llm_factory: LLMFactory):
     async def node(state: KuberState) -> dict:
         llm = llm_factory(spec.role)
-        msgs = [SystemMessage(content=spec.system_prompt), *to_agent_view(state["messages"], spec.name)]
+        system = f"{spec.system_prompt}\n\n{state.get('context', '')}".strip()
+        msgs = [SystemMessage(content=system), *to_agent_view(state["messages"], spec.name)]
         reply = await llm.ainvoke(msgs)
         return {"messages": [AIMessage(content=reply.content, name=spec.name)]}
 

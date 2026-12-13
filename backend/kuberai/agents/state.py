@@ -9,10 +9,10 @@ from langgraph.graph import MessagesState
 
 
 class KuberState(MessagesState):
-    # Set by the supervisor: name of the next agent, or "FINISH".
+    # Set by the orchestrator: name of the specialist to hand off to, or "FINISH".
     next: str
-    # Number of supervisor hops this turn. A guard against routing loops.
-    steps: int
+    # The metric-store snapshot the orchestrator read, passed on in a handoff.
+    context: str
     # Dashboard changes proposed by agents (add/update widget). Applied by the
     # dashboard service in a later stage. Appended, never overwritten.
     dashboard_ops: Annotated[list[dict[str, Any]], operator.add]

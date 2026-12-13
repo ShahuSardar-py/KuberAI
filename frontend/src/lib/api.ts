@@ -345,3 +345,55 @@ export async function setInvoiceStatus(
   if (!res.ok) throw new Error((await safeDetail(res)) ?? `set invoice status ${res.status}`);
   return res.json();
 }
+
+// ------------------------------------------------------------- Dashboard widgets --
+// The agent-added half of the dashboard: fixed panels (KPIs, cashflow, spend,
+// receivables) are plain components with no backing row here. A widget only
+// exists once something — right now, a newly-seen spend category — triggers
+// kuberai.dashboard.service.propose_category_widgets server-side.
+
+export interface CategoryTrendData {
+  category: string;
+  months: { month: string; amount: number }[];
+}
+
+export interface DashboardWidget {
+  id: string;
+  kind: "chart" | "kpi" | "table" | "feed";
+  title: string;
+  chart_type: "line" | "bar" | "area" | "pie" | "sparkline" | null;
+  source: string;
+  params: Record<string, unknown>;
+  reason: string;
+  created_at: string;
+  data: CategoryTrendData | Record<string, never>;
+}
+
+export async function getDashboardWidgets(): Promise<DashboardWidget[]> {
+  const res = await fetch("/api/dashboard/widgets");
+  if (!res.ok) throw new Error((await safeDetail(res)) ?? `dashboard widgets ${res.status}`);
+  return res.json();
+}
+
+export async function dismissDashboardWidget(widgetId: string): Promise<DashboardWidget[]> {
+  const res = await fetch(`/api/dashboard/widgets/${widgetId}`, { method: "DELETE" });
+  if (!res.ok) throw new Error((await safeDetail(res)) ?? `dismiss widget ${res.status}`);
+  return res.json();
+}
+
+export interface SuggestWidgetResult {
+  widget: DashboardWidget | null;
+  message: string;
+}
+
+// query: a free-text request like "spend on legal" for the ADD PANEL command,
+// or null for the "Suggest panels" button (always the largest uncovered category).
+export async function suggestDashboardWidget(query: string | null): Promise<SuggestWidgetResult> {
+  const res = await fetch("/api/dashboard/suggest", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ query }),
+  });
+  if (!res.ok) throw new Error((await safeDetail(res)) ?? `suggest widget ${res.status}`);
+  return res.json();
+}

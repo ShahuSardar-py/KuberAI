@@ -33,7 +33,7 @@ async def chat(req: ChatRequest) -> ChatResponse:
     before = len((await graph.aget_state(config)).values.get("messages", []))
 
     result = await graph.ainvoke(
-        {"messages": [HumanMessage(content=req.message)], "steps": 0},
+        {"messages": [HumanMessage(content=req.message)]},
         config=config,
     )
     new = result["messages"][before + 1 :]  # this turn's agent replies

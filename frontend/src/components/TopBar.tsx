@@ -8,12 +8,14 @@ export default function TopBar({ onOpenCmd }: { onOpenCmd: () => void }) {
       display: "flex", alignItems: "center", gap: "var(--sp-4)", height: 56,
       padding: "0 20px", background: "var(--surface)", borderBottom: "1px solid var(--border)",
     }}>
-      {/* command-bar trigger — looks like an input, opens the ⌘K overlay */}
+      <div style={{ flex: 1 }} />
+      {/* command-bar trigger — centered, with a subtle logo-orange glow */}
       <button onClick={onOpenCmd} style={{
-        display: "flex", alignItems: "center", gap: 10, flex: 1, maxWidth: 720, height: 38,
-        padding: "0 12px", background: "var(--surface-2)", border: "1px solid var(--border-strong)",
+        display: "flex", alignItems: "center", gap: 10, width: "100%", maxWidth: 620, height: 38,
+        padding: "0 14px", background: "var(--surface-2)", border: "1px solid var(--border-strong)",
         borderRadius: "var(--radius-sm)", color: "var(--text-3)", fontSize: "var(--fs-md)",
         textAlign: "left",
+        boxShadow: "0 0 12px rgba(232, 140, 50, 0.25), 0 0 4px rgba(232, 140, 50, 0.15)",
       }}>
         <span style={{ fontSize: 15 }}>⌕</span>
         <span className="mono" style={{ flex: 1, overflow: "hidden", textOverflow: "ellipsis",
@@ -22,8 +24,9 @@ export default function TopBar({ onOpenCmd }: { onOpenCmd: () => void }) {
         </span>
         <span className="kbd">Ctrl+K</span>
       </button>
+      <div style={{ flex: 1 }} />
 
-      <div style={{ marginLeft: "auto", display: "flex", alignItems: "center", gap: "var(--sp-3)" }}>
+      <div style={{ display: "flex", alignItems: "center", gap: "var(--sp-3)" }}>
         <button className="mono" style={{ height: 32, padding: "0 10px", background: "transparent",
           border: "1px solid var(--border-strong)", borderRadius: "var(--radius-sm)",
           color: "var(--text-2)", fontSize: "var(--fs-sm)" }}>INR ₹</button>

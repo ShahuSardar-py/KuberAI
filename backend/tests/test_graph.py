@@ -1,42 +1,69 @@
+from datetime import UTC, datetime
+
 from langchain_core.messages import AIMessage, HumanMessage
 
 from kuberai.agents import build_graph
-from kuberai.agents.supervisor import FINISH, parse_route
+from kuberai.agents.orchestrator import format_metrics, parse_handoff
+from kuberai.metrics.schema import DashboardMetrics
 
 
-def test_parse_route():
-    valid = {"cashflow", "spend"}
-    assert parse_route("spend", valid) == "spend"
-    assert parse_route("I'd pick: Cashflow.", valid) == "cashflow"
-    assert parse_route("FINISH", valid) == FINISH
-    assert parse_route("no idea", valid) == FINISH
-
-
-async def test_supervisor_routes_then_finishes(scripted):
-    llms = scripted(fast=["spend", "FINISH"], analyst=["Cloud spend is up 12%."])
-    graph = build_graph(llm_factory=llms)
-    out = await graph.ainvoke({"messages": [HumanMessage("Why is spend up?")], "steps": 0})
-
-    replies = [m for m in out["messages"] if isinstance(m, AIMessage)]
-    assert [(m.name, m.content) for m in replies] == [("spend", "Cloud spend is up 12%.")]
-    assert out["steps"] == 2
-
-
-async def test_step_guard_stops_loops(scripted, monkeypatch):
-    from kuberai.config import get_settings
-
-    monkeypatch.setattr(get_settings(), "max_agent_steps", 2)
-    llms = scripted(fast=["cashflow", "spend"] * 5, analyst=["..."] * 10)
-    out = await build_graph(llm_factory=llms).ainvoke(
-        {"messages": [HumanMessage("loop")], "steps": 0}
+def metrics() -> DashboardMetrics:
+    return DashboardMetrics(
+        kpis={
+            "cash_position": 500000, "burn_this_month": 100000, "burn_last_month": 0,
+            "runway_months": 5.0, "revenue_this_month": 0, "revenue_last_month": 0,
+            "receivables_outstanding": 30000, "payables_outstanding": 0,
+        },
+        cashflow_trend={"months": [{"month": "2026-12", "inflow": 0, "outflow": 100000}]},
+        spend_by_category={"categories": [
+            {"name": "Cloud", "amount": 100000, "share_pct": 100, "is_new": True},
+        ]},
+        receivables_aging={"rows": [
+            {"party": "Acme", "due_date": "2026-12-01", "amount": 20000, "status": "due", "age_days": 12},
+            {"party": "Zen", "due_date": "2026-12-30", "amount": 10000, "status": "due", "age_days": -17},
+        ]},
+        computed_at=datetime(2026, 12, 13, tzinfo=UTC),
     )
-    assert out["steps"] == 2
 
 
-async def test_same_agent_twice_finishes(scripted):
-    llms = scripted(fast=["spend", "spend"], analyst=["answer"])
-    out = await build_graph(llm_factory=llms).ainvoke(
-        {"messages": [HumanMessage("q")], "steps": 0}
-    )
-    replies = [m for m in out["messages"] if isinstance(m, AIMessage)]
-    assert len(replies) == 1 and out["next"] == FINISH
+async def provide():
+    return metrics()
+
+
+async def ask(llms, question, provider=provide):
+    graph = build_graph(llm_factory=llms, metrics_provider=provider)
+    out = await graph.ainvoke({"messages": [HumanMessage(question)]})
+    return [(m.name, m.content) for m in out["messages"] if isinstance(m, AIMessage)]
+
+
+def test_format_metrics_states_figures_and_overdue_total():
+    text = format_metrics(metrics())
+    assert "Runway: 5.0 months" in text
+    assert "Cloud: INR 100,000 (100%) [new category]" in text
+    assert "Overdue: 1, total INR 20,000." in text
+
+
+def test_parse_handoff():
+    valid = {"records", "spend"}
+    assert parse_handoff("HANDOFF: records", valid) == "records"
+    assert parse_handoff("**Handoff: Spend**", valid) == "spend"
+    assert parse_handoff("HANDOFF: nobody", valid) is None
+    assert parse_handoff("Your runway is 5 months.", valid) is None
+
+
+async def test_orchestrator_answers_itself(scripted):
+    llms = scripted(fast=[], analyst=["Runway is 5 months."])
+    assert await ask(llms, "runway?") == [("kuberai", "Runway is 5 months.")]
+
+
+async def test_orchestrator_hands_off(scripted):
+    llms = scripted(fast=[], analyst=["HANDOFF: records", "Here is how to record it."])
+    assert await ask(llms, "how do I record a bill?") == [("records", "Here is how to record it.")]
+
+
+async def test_metric_store_failure_still_answers(scripted):
+    async def broken():
+        raise RuntimeError("db down")
+
+    llms = scripted(fast=[], analyst=["I can't read your data right now."])
+    assert await ask(llms, "runway?", broken) == [("kuberai", "I can't read your data right now.")]

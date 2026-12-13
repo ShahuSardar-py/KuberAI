@@ -38,10 +38,14 @@ async def fetch_all_rows(session: AsyncSession) -> list[dict]:
 
 
 async def fetch_rows_in_range(session: AsyncSession, start: str, end_exclusive: str) -> list[dict]:
-    """Records with `date` in [start, end_exclusive) — ISO date strings."""
+    """Records with `date` in [start, end_exclusive) — callers pass ISO date
+    strings; converted to real `date` objects here since `records.date` is a
+    Postgres DATE column and asyncpg won't implicitly cast a bound string."""
+    start_d = date_type.fromisoformat(start)
+    end_d = date_type.fromisoformat(end_exclusive)
     rows = (
         await session.execute(
-            select(records).where(records.c.date >= start, records.c.date < end_exclusive)
+            select(records).where(records.c.date >= start_d, records.c.date < end_d)
         )
     ).mappings().all()
     return [_to_plain(r) for r in rows]

@@ -2,6 +2,7 @@ from datetime import date
 
 from kuberai.metrics.store import (
     compute_cashflow_trend,
+    compute_category_trend,
     compute_kpis,
     compute_receivables_aging,
     compute_spend_by_category,
@@ -104,3 +105,33 @@ def test_receivables_aging_computes_age_and_sorts_by_due_date():
     assert parties == ["Late Co", "Soon Co"]
     assert result.value["rows"][0]["age_days"] == 42
     assert result.value["rows"][1]["age_days"] == -7  # not yet due
+
+
+def test_category_trend_sums_matching_category_per_month_and_zero_fills():
+    rows = [
+        row(id="1", date="2026-10-15", type="bill", category="Cloud Hosting", amount=500),
+        row(id="2", date="2026-11-01", type="expense", category="Cloud Hosting", amount=700),
+        row(id="3", date="2026-11-05", type="bill", category="Cloud Hosting", amount=300),
+        row(id="4", date="2026-11-05", type="bill", category="Rent", amount=9999),  # different category
+        row(id="5", date="2026-11-05", type="invoice", category="Cloud Hosting", amount=9999),  # not outflow
+    ]
+    result = compute_category_trend(rows, "Cloud Hosting", "2026-12", months=3)
+    months = {m["month"]: m["amount"] for m in result.value["months"]}
+    assert months == {"2026-10": 500.0, "2026-11": 1000.0, "2026-12": 0.0}
+    assert result.value["category"] == "Cloud Hosting"
+
+
+def test_all_input_hashes_fit_the_db_column_width():
+    # metric_snapshots.input_hash is String(64) — every compute_* function must
+    # return a single sha256 hexdigest (64 chars), never concatenated digests.
+    # Regression: compute_kpis and compute_spend_by_category both used to
+    # concatenate two digests (128 chars), which asyncpg rejected at insert time.
+    rows = [
+        row(id="1", date="2026-12-01", type="invoice", category="Consulting", amount=1000, status="paid", paid_date="2026-12-01"),
+        row(id="2", date="2026-12-02", type="bill", category="Cloud Hosting", amount=400, status="paid", paid_date="2026-12-02"),
+    ]
+    assert len(compute_kpis(rows, "2026-12", cash_position=5000.0).input_hash) == 64
+    assert len(compute_spend_by_category(rows, "2026-12").input_hash) == 64
+    assert len(compute_cashflow_trend(rows, "2026-12").input_hash) == 64
+    assert len(compute_category_trend(rows, "Cloud Hosting", "2026-12").input_hash) == 64
+    assert len(compute_receivables_aging(rows, date(2026, 12, 13)).input_hash) == 64

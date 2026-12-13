@@ -24,7 +24,7 @@ async def _ping(role: str) -> None:
 async def _chat(message: str) -> None:
     from kuberai.agents import build_graph
 
-    result = await build_graph().ainvoke({"messages": [HumanMessage(content=message)], "steps": 0})
+    result = await build_graph().ainvoke({"messages": [HumanMessage(content=message)]})
     for m in result["messages"]:
         if isinstance(m, AIMessage):
             print(f"\n[{m.name}]\n{m.content}")

@@ -149,10 +149,22 @@ def _current_periods(today: date) -> dict[str, str]:
 async def recompute_dashboard(session: AsyncSession, today: date | None = None) -> None:
     """Eager recompute of every dashboard metric for the current period — called
     right after an ingestion commit so the dashboard is fresh immediately,
-    rather than waiting for the next GET to hit the lazy path."""
+    rather than waiting for the next GET to hit the lazy path.
+
+    Also the trigger point for "the agent adds a chart when a new spend
+    category appears": spend_by_category already flags which categories are
+    new, so this is where that becomes a persisted dashboard widget."""
     periods = _current_periods(today or date.today())
+    results = {}
     for key in METRIC_KEYS:
-        await _recompute_and_save(session, key, periods[key])
+        value, _computed_at = await _recompute_and_save(session, key, periods[key])
+        results[key] = value
+
+    new_categories = [c["name"] for c in results["spend_by_category"]["categories"] if c["is_new"]]
+    if new_categories:
+        from kuberai.dashboard.service import propose_category_widgets
+
+        await propose_category_widgets(session, new_categories)
 
 
 async def get_dashboard_metrics(

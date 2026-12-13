@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { chat, type AgentReply } from "../lib/api";
+import { chat, suggestDashboardWidget, type AgentReply } from "../lib/api";
 import { useTheme } from "../theme/ThemeProvider";
 
 interface Turn { q: string; replies?: AgentReply[]; error?: string; pending?: boolean; }
@@ -8,8 +8,12 @@ const SUGGESTIONS = [
   "What's our cash runway?",
   "Why did cloud spend jump this month?",
   "Show overdue invoices",
-  "Add a chart for the new Vercel spend",
+  "ADD PANEL spend on legal",
 ];
+
+// Dispatched after a widget is added via the command bar so the Home page
+// (if mounted) refetches its widget list without a page reload.
+export const WIDGETS_CHANGED_EVENT = "kuberai:widgets-changed";
 
 export default function CommandBar({ open, onClose }: { open: boolean; onClose: () => void }) {
   const [q, setQ] = useState("");
@@ -32,6 +36,29 @@ export default function CommandBar({ open, onClose }: { open: boolean; onClose: 
     if (!msg || busy) return;
     // local slash command
     if (msg === "/theme") { toggle(); setQ(""); return; }
+
+    // local command: ADD PANEL <query> — resolved deterministically/by the
+    // dashboard service, not routed through the chat agent graph.
+    const addPanelMatch = /^add panel\s*(.*)$/i.exec(msg);
+    if (addPanelMatch) {
+      setQ("");
+      setBusy(true);
+      setLog((l) => [...l, { q: msg, pending: true }]);
+      try {
+        const { message } = await suggestDashboardWidget(addPanelMatch[1].trim() || null);
+        setLog((l) => l.map((t, i) => (
+          i === l.length - 1 ? { q: msg, replies: [{ agent: "dashboard", content: message }] } : t
+        )));
+        window.dispatchEvent(new CustomEvent(WIDGETS_CHANGED_EVENT));
+      } catch (e) {
+        setLog((l) => l.map((t, i) => (i === l.length - 1 ? { q: msg, error: String(e) } : t)));
+      } finally {
+        setBusy(false);
+        inputRef.current?.focus();
+      }
+      return;
+    }
+
     setQ("");
     setBusy(true);
     setLog((l) => [...l, { q: msg, pending: true }]);
@@ -64,7 +91,7 @@ export default function CommandBar({ open, onClose }: { open: boolean; onClose: 
           <input
             ref={inputRef} value={q} onChange={(e) => setQ(e.target.value)}
             onKeyDown={(e) => e.key === "Enter" && run(q)}
-            placeholder="Ask the finance agent…  (Esc to close)"
+            placeholder="ASK KuberAI  (Esc to close)"
             className="mono"
             style={{ flex: 1, height: 48, border: "none", outline: "none", background: "transparent",
               color: "var(--text)", fontSize: "var(--fs-lg)" }}

@@ -6,7 +6,12 @@ import SpendByCategory from "../panels/SpendByCategory";
 import ReceivablesAging from "../panels/ReceivablesAging";
 import AlertsInsights from "../panels/AlertsInsights";
 import AgentCard from "../panels/AgentCard";
-import { getDashboardMetrics, type DashboardMetrics } from "../lib/api";
+import AgentWidget from "../panels/AgentWidget";
+import { WIDGETS_CHANGED_EVENT } from "../components/CommandBar";
+import {
+  getDashboardMetrics, getDashboardWidgets, suggestDashboardWidget,
+  type DashboardMetrics, type DashboardWidget,
+} from "../lib/api";
 import { money, moneyCompact, pct } from "../lib/format";
 
 function buildKpis(k: DashboardMetrics["kpis"]): Kpi[] {
@@ -45,11 +50,33 @@ function formatAsOf(iso: string): string {
 
 export default function HomePage() {
   const [data, setData] = useState<DashboardMetrics | null>(null);
+  const [widgets, setWidgets] = useState<DashboardWidget[]>([]);
   const [error, setError] = useState<string | null>(null);
+  const [suggesting, setSuggesting] = useState(false);
+  const [suggestMsg, setSuggestMsg] = useState<string | null>(null);
+
+  const refreshWidgets = () => getDashboardWidgets().then(setWidgets).catch(() => {});
 
   useEffect(() => {
     getDashboardMetrics().then(setData).catch((e) => setError(String(e)));
+    refreshWidgets(); // non-fatal: fixed panels still work without this
+    window.addEventListener(WIDGETS_CHANGED_EVENT, refreshWidgets);
+    return () => window.removeEventListener(WIDGETS_CHANGED_EVENT, refreshWidgets);
   }, []);
+
+  async function handleSuggest() {
+    setSuggesting(true);
+    setSuggestMsg(null);
+    try {
+      const { message } = await suggestDashboardWidget(null);
+      setSuggestMsg(message);
+      await refreshWidgets();
+    } catch (e) {
+      setSuggestMsg(String(e));
+    } finally {
+      setSuggesting(false);
+    }
+  }
 
   if (error) {
     return (
@@ -71,7 +98,16 @@ export default function HomePage() {
 
   return (
     <div style={{ maxWidth: 1480, margin: "0 auto", display: "flex", flexDirection: "column", gap: 20 }}>
-      <div style={{ display: "flex", justifyContent: "flex-end" }}>
+      <div style={{ display: "flex", justifyContent: "flex-end", alignItems: "center", gap: 14 }}>
+        {suggestMsg && (
+          <span className="mono" style={{ fontSize: "var(--fs-xs)", color: "var(--text-3)" }}>{suggestMsg}</span>
+        )}
+        <button onClick={handleSuggest} disabled={suggesting} className="mono" style={{
+          fontSize: "var(--fs-xs)", color: "var(--accent)", background: "transparent",
+          border: "1px solid var(--accent)", borderRadius: 4, padding: "5px 10px", cursor: "pointer",
+        }}>
+          {suggesting ? "Suggesting…" : "Suggest panels"}
+        </button>
         <span className="mono" style={{ fontSize: "var(--fs-xs)", color: "var(--text-3)" }}>
           as of {formatAsOf(data.computed_at)}
         </span>
@@ -103,6 +139,15 @@ export default function HomePage() {
         <Panel title="Alerts & Insights"><AlertsInsights /></Panel>
         <Panel title="Added by agent" badge="AI Agent"><AgentCard /></Panel>
       </div>
+
+      {widgets.length > 0 && (
+        <div style={{ display: "grid", gap: 20, gridTemplateColumns: "repeat(3, 1fr)" }}>
+          {widgets.map((w) => (
+            <AgentWidget key={w.id} widget={w}
+              onDismissed={(id) => setWidgets((ws) => ws.filter((x) => x.id !== id))} />
+          ))}
+        </div>
+      )}
     </div>
   );
 }

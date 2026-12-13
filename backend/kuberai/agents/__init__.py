@@ -1,4 +1,4 @@
-"""Multi-agent system (LangGraph): a supervisor routes work to specialist agents."""
+"""Multi-agent system (LangGraph): KuberAI orchestrates, specialists take handoffs."""
 
 from kuberai.agents.graph import build_graph
 

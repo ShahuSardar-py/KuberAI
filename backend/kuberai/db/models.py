@@ -160,3 +160,30 @@ invoices = Table(
     Column("created_at", DateTime(timezone=True), server_default=func.now(), nullable=False),
     UniqueConstraint("tenant_id", "workspace_id", "invoice_number", name="uq_invoice_scope_number"),
 )
+
+
+# ---------------------------------------------------------------------------
+# Dashboard widgets: the fixed panels (KPIs, cashflow, spend, receivables) are
+# just React components — nothing here describes them. This table holds only
+# the ones an agent proposes at runtime (see kuberai.dashboard), e.g. a trend
+# chart for a spend category that just appeared. `id` is a deterministic
+# string (not a UUID) so proposing the same widget twice is a no-op insert,
+# not a duplicate row. `is_active=False` is a dismiss, not a delete — kept so
+# the same widget isn't silently re-proposed the next time its trigger fires.
+# ---------------------------------------------------------------------------
+
+dashboard_widgets = Table(
+    "dashboard_widgets",
+    metadata,
+    Column("id", String(160), primary_key=True),
+    Column("tenant_id", String(64), nullable=False, server_default="default"),
+    Column("workspace_id", String(64), nullable=False, server_default="default"),
+    Column("kind", String(16), nullable=False),  # chart | kpi | table | feed
+    Column("title", String(255), nullable=False),
+    Column("chart_type", String(16), nullable=True),
+    Column("source", String(64), nullable=False),  # named data query, e.g. "category_spend_trend"
+    Column("params", JSON, nullable=False, server_default="{}"),
+    Column("reason", Text, nullable=True),
+    Column("is_active", Boolean, nullable=False, server_default="true"),
+    Column("created_at", DateTime(timezone=True), server_default=func.now(), nullable=False),
+)

@@ -15,6 +15,8 @@ from kuberai.metrics.schema import (
     SCRIPT_VERSION,
     CashflowMonth,
     CashflowTrend,
+    CategoryMonth,
+    CategoryTrend,
     KpiSet,
     MetricResult,
     ReceivableRow,
@@ -100,8 +102,10 @@ def compute_kpis(rows: list[dict], period: str, cash_position: float) -> MetricR
     return MetricResult(
         value=value.model_dump(mode="json"),
         record_ids=[r["id"] for r in rows],
-        input_hash=_fingerprint(rows, ("amount", "status", "type", "date", "paid_date"))
-        + hashlib.sha256(f"cash_position:{cash_position}".encode()).hexdigest(),
+        input_hash=hashlib.sha256(
+            (_fingerprint(rows, ("amount", "status", "type", "date", "paid_date"))
+             + f"cash_position:{cash_position}").encode()
+        ).hexdigest(),
     )
 
 
@@ -171,8 +175,36 @@ def compute_spend_by_category(rows: list[dict], period: str) -> MetricResult:
     return MetricResult(
         value=value.model_dump(mode="json"),
         record_ids=contributing_ids + [r["id"] for r in membership_rows],
-        input_hash=_fingerprint(this_month, ("amount", "category", "type", "date"))
-        + _fingerprint(membership_rows, ("category",)),
+        input_hash=hashlib.sha256(
+            (_fingerprint(this_month, ("amount", "category", "type", "date"))
+             + _fingerprint(membership_rows, ("category",))).encode()
+        ).hexdigest(),
+    )
+
+
+# --- category trend (feeds an agent-added dashboard widget) --------------------
+
+def compute_category_trend(rows: list[dict], category: str, period: str, months: int = 6) -> MetricResult:
+    """Trailing per-month spend for one category — the data behind the chart
+    the dashboard agent adds when that category first appears."""
+    keys = month_range(period, months)
+    totals: dict[str, float] = defaultdict(float)
+    used_ids: list[str] = []
+
+    for r in rows:
+        if r["category"] != category or r["type"] not in OUTFLOW_TYPES:
+            continue
+        month = (r.get("date") or "")[:7]
+        if month not in keys:
+            continue
+        used_ids.append(r["id"])
+        totals[month] += r["amount"]
+
+    value = CategoryTrend(category=category, months=[CategoryMonth(month=k, amount=totals[k]) for k in keys])
+    return MetricResult(
+        value=value.model_dump(mode="json"),
+        record_ids=used_ids,
+        input_hash=_fingerprint([r for r in rows if r["id"] in used_ids], ("amount", "category", "type", "date")),
     )
 
 
@@ -207,6 +239,7 @@ def compute_receivables_aging(rows: list[dict], as_of: date) -> MetricResult:
 __all__ = [
     "SCRIPT_VERSION",
     "compute_cashflow_trend",
+    "compute_category_trend",
     "compute_kpis",
     "compute_receivables_aging",
     "compute_spend_by_category",

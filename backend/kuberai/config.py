@@ -35,8 +35,6 @@ class Settings(BaseSettings):
     # App database (Postgres). Unused until the persistence stage.
     database_url: str | None = None
 
-    # Agent graph
-    max_agent_steps: int = 6
 
     @property
     def use_proxy(self) -> bool:

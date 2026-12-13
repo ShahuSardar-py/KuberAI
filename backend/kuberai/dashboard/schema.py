@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from datetime import datetime
 from typing import Literal
 
 from pydantic import BaseModel, Field
@@ -21,3 +22,18 @@ class DashboardOp(BaseModel):
     op: Literal["add", "update", "remove"]
     widget: WidgetSpec
     reason: str = ""
+
+
+class Widget(BaseModel):
+    """A WidgetSpec as persisted and resolved for the API: adds why it was
+    added, when, and its live data (shape depends on `source`)."""
+
+    id: str
+    kind: Literal["chart", "kpi", "table", "feed"]
+    title: str
+    chart_type: Literal["line", "bar", "area", "pie", "sparkline"] | None
+    source: str
+    params: dict
+    reason: str
+    created_at: datetime
+    data: dict

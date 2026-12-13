@@ -10,6 +10,7 @@ from kuberai.api.routes import (
     accounts,
     chat,
     clients,
+    dashboard,
     health,
     ingestion,
     invoices,
@@ -45,6 +46,7 @@ def create_app() -> FastAPI:
     app.include_router(accounts.router)
     app.include_router(clients.router)
     app.include_router(invoices.router)
+    app.include_router(dashboard.router)
     return app
 
 

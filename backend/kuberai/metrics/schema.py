@@ -56,6 +56,18 @@ class SpendByCategory(BaseModel):
     categories: list[SpendCategory]
 
 
+# --- category trend (used by agent-added dashboard widgets) --------------------
+
+class CategoryMonth(BaseModel):
+    month: str
+    amount: float
+
+
+class CategoryTrend(BaseModel):
+    category: str
+    months: list[CategoryMonth]
+
+
 # --- receivables aging -----------------------------------------------------------
 
 class ReceivableRow(BaseModel):
