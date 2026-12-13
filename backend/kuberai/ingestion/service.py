@@ -29,11 +29,24 @@ def _to_db_row(row: dict) -> dict:
 
 
 async def commit_rows(rows: list[dict], source: str = "csv_upload") -> int:
-    """Bulk-insert validated record dicts (as produced by validate.transform_row)."""
+    """Bulk-insert validated record dicts (as produced by validate.transform_row),
+    then eagerly refresh account balances and the dashboard's metric snapshots
+    so the numbers are current the moment this returns, not on the next
+    unlucky stale read."""
     if not rows:
         return 0
-    payload = [{**_to_db_row(row), "source": source, "raw": row} for row in rows]
+    db_rows = [_to_db_row(row) for row in rows]
+    payload = [{**db_row, "source": source, "raw": row} for db_row, row in zip(db_rows, rows, strict=True)]
     sm = get_sessionmaker()
     async with sm() as session, session.begin():
         await session.execute(records.insert(), payload)
+
+    from kuberai.accounts.service import sync_accounts
+    from kuberai.metrics.snapshots import recompute_dashboard
+
+    async with sm() as session, session.begin():
+        await sync_accounts(session, db_rows)  # provision new account names, refresh balances
+    async with sm() as session, session.begin():
+        await recompute_dashboard(session)  # cash_position reads through the accounts table above
+
     return len(rows)

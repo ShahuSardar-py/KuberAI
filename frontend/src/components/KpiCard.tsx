@@ -1,4 +1,4 @@
-import type { Kpi } from "../data/mock";
+export interface Kpi { label: string; value: string; sub: string; tone?: "pos" | "neg"; link?: string; }
 
 export default function KpiCard({ k }: { k: Kpi }) {
   const toneColor = k.tone === "neg" ? "var(--neg)" : "var(--accent)";

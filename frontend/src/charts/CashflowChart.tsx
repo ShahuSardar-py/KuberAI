@@ -1,11 +1,28 @@
 import { useEffect, useId, useRef, useState } from "react";
 import type { FlowPoint } from "../data/mock";
 
-interface Props { points: FlowPoint[]; forecastFrom: number; height?: number; }
+interface Props {
+  points: FlowPoint[];
+  /** Index where real data ends and projection begins. Omit (or set to
+   * points.length) when there is no forecast — real metric-store data never
+   * fabricates future months, so the forecast band/legend/divider only render
+   * when the caller actually has one. */
+  forecastFrom?: number;
+  height?: number;
+}
 
-// 12-month inflow/outflow with a dashed forecast tail and a confidence band.
-// Inflow = emerald, outflow = soft salmon (money-in good / money-out), both
-// semantic flows. Crosshair tooltip shows both values.
+function niceMax(raw: number): number {
+  if (raw <= 0) return 1;
+  const exp = Math.floor(Math.log10(raw));
+  const base = 10 ** exp;
+  const frac = raw / base;
+  const niceFrac = frac <= 1 ? 1 : frac <= 2 ? 2 : frac <= 5 ? 5 : 10;
+  return niceFrac * base;
+}
+
+// 12-month inflow/outflow, optionally with a dashed forecast tail and
+// confidence band. Inflow = emerald, outflow = soft salmon (money-in good /
+// money-out), both semantic flows. Crosshair tooltip shows both values.
 export default function CashflowChart({ points, forecastFrom, height = 300 }: Props) {
   const wrap = useRef<HTMLDivElement>(null);
   const clip = useId();
@@ -19,14 +36,18 @@ export default function CashflowChart({ points, forecastFrom, height = 300 }: Pr
     return () => ro.disconnect();
   }, []);
 
-  const pad = { t: 14, r: 14, b: 26, l: 40 };
+  const n = points.length;
+  const effectiveForecastFrom = forecastFrom ?? n;
+  const hasForecast = effectiveForecastFrom < n;
+
+  const pad = { t: 14, r: 14, b: 26, l: 44 };
   const iw = Math.max(10, w - pad.l - pad.r);
   const ih = height - pad.t - pad.b;
-  const n = points.length;
-  const yMax = 20;
-  const x = (i: number) => pad.l + (i / (n - 1)) * iw;
+  const rawMax = Math.max(0, ...points.map((p) => Math.max(p.inflow, p.outflow)));
+  const yMax = niceMax(rawMax * 1.15);
+  const x = (i: number) => pad.l + (n > 1 ? (i / (n - 1)) * iw : iw / 2);
   const y = (v: number) => pad.t + ih - (v / yMax) * ih;
-  const boundary = forecastFrom - 1; // last solid point
+  const boundary = hasForecast ? effectiveForecastFrom - 1 : n - 1;
 
   const path = (from: number, to: number, key: "inflow" | "outflow") =>
     points.slice(from, to + 1).map((p, k) =>
@@ -39,7 +60,7 @@ export default function CashflowChart({ points, forecastFrom, height = 300 }: Pr
     return `${up} ${dn} Z`;
   };
 
-  const yticks = [0, 5, 10, 15, 20];
+  const yticks = [0, yMax / 4, yMax / 2, (yMax * 3) / 4, yMax];
 
   function onMove(e: React.MouseEvent<SVGSVGElement>) {
     const r = e.currentTarget.getBoundingClientRect();
@@ -51,8 +72,16 @@ export default function CashflowChart({ points, forecastFrom, height = 300 }: Pr
   const legend = [
     { label: "Inflow", color: "var(--accent)", dash: false },
     { label: "Outflow", color: "var(--flow-out)", dash: false },
-    { label: "Forecast (Apr–Jun)", color: "var(--text-3)", dash: true },
+    ...(hasForecast ? [{ label: "Forecast", color: "var(--text-3)", dash: true }] : []),
   ];
+
+  if (n === 0) {
+    return (
+      <div style={{ height, display: "grid", placeItems: "center", color: "var(--text-3)", fontSize: "var(--fs-sm)" }}>
+        No cashflow data yet
+      </div>
+    );
+  }
 
   return (
     <div ref={wrap} style={{ position: "relative" }}>
@@ -74,26 +103,31 @@ export default function CashflowChart({ points, forecastFrom, height = 300 }: Pr
         {yticks.map((v) => (
           <g key={v}>
             <line x1={pad.l} x2={w - pad.r} y1={y(v)} y2={y(v)} stroke="var(--grid)" strokeWidth="1" />
-            <text x={pad.l - 8} y={y(v) + 3} textAnchor="end" fontSize="10" fill="var(--text-3)" className="num">₹{v}L</text>
+            <text x={pad.l - 8} y={y(v) + 3} textAnchor="end" fontSize="10" fill="var(--text-3)" className="num">₹{v.toFixed(v < 1 ? 1 : 0)}L</text>
           </g>
         ))}
 
         <g clipPath={`url(#${clip})`}>
-          {/* forecast shaded region bg */}
-          <rect x={x(boundary)} y={pad.t} width={x(n - 1) - x(boundary)} height={ih} fill="var(--text)" opacity={0.025} />
-          {/* confidence bands */}
-          <path d={band("inflow")} fill="var(--accent)" opacity={0.1} />
-          <path d={band("outflow")} fill="var(--flow-out)" opacity={0.12} />
-          {/* solid history */}
+          {hasForecast && (
+            <>
+              <rect x={x(boundary)} y={pad.t} width={x(n - 1) - x(boundary)} height={ih} fill="var(--text)" opacity={0.025} />
+              <path d={band("inflow")} fill="var(--accent)" opacity={0.1} />
+              <path d={band("outflow")} fill="var(--flow-out)" opacity={0.12} />
+            </>
+          )}
           <path d={path(0, boundary, "inflow")} fill="none" stroke="var(--accent)" strokeWidth="2" strokeLinejoin="round" />
           <path d={path(0, boundary, "outflow")} fill="none" stroke="var(--flow-out)" strokeWidth="2" strokeLinejoin="round" />
-          {/* dashed forecast */}
-          <path d={path(boundary, n - 1, "inflow")} fill="none" stroke="var(--accent)" strokeWidth="2" strokeDasharray="4 3" strokeLinejoin="round" />
-          <path d={path(boundary, n - 1, "outflow")} fill="none" stroke="var(--flow-out)" strokeWidth="2" strokeDasharray="4 3" strokeLinejoin="round" />
+          {hasForecast && (
+            <>
+              <path d={path(boundary, n - 1, "inflow")} fill="none" stroke="var(--accent)" strokeWidth="2" strokeDasharray="4 3" strokeLinejoin="round" />
+              <path d={path(boundary, n - 1, "outflow")} fill="none" stroke="var(--flow-out)" strokeWidth="2" strokeDasharray="4 3" strokeLinejoin="round" />
+            </>
+          )}
         </g>
 
-        {/* forecast divider */}
-        <line x1={x(boundary)} x2={x(boundary)} y1={pad.t} y2={pad.t + ih} stroke="var(--border-strong)" strokeWidth="1" strokeDasharray="2 3" />
+        {hasForecast && (
+          <line x1={x(boundary)} x2={x(boundary)} y1={pad.t} y2={pad.t + ih} stroke="var(--border-strong)" strokeWidth="1" strokeDasharray="2 3" />
+        )}
 
         {/* x labels — every other month to avoid crowding */}
         {points.map((p, i) => (i % 2 === 0 || i === n - 1) && (
@@ -118,7 +152,7 @@ export default function CashflowChart({ points, forecastFrom, height = 300 }: Pr
           boxShadow: "var(--shadow)", minWidth: 128,
         }}>
           <div style={{ color: "var(--text-3)", marginBottom: 4 }}>
-            {points[hover].month}{hover >= forecastFrom ? " · forecast" : ""}
+            {points[hover].month}{hover >= effectiveForecastFrom ? " · forecast" : ""}
           </div>
           <div style={{ display: "flex", justifyContent: "space-between", gap: 12 }}>
             <span style={{ color: "var(--accent)" }}>Inflow</span><span>₹{points[hover].inflow.toFixed(1)}L</span>

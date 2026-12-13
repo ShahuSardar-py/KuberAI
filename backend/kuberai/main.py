@@ -6,7 +6,7 @@ from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
 from kuberai import __version__
-from kuberai.api.routes import chat, health, ingestion, llm, records
+from kuberai.api.routes import accounts, chat, health, ingestion, llm, metrics, records
 from kuberai.config import get_settings
 from kuberai.db.engine import init_models
 
@@ -31,6 +31,8 @@ def create_app() -> FastAPI:
     app.include_router(chat.router)
     app.include_router(ingestion.router)
     app.include_router(records.router)
+    app.include_router(metrics.router)
+    app.include_router(accounts.router)
     return app
 
 

@@ -11,7 +11,7 @@ const NAV: NavItem[] = [
   { label: "Records", icon: "▤", view: "records" },
   { label: "Alerts", icon: "◔", badge: 3 },
   { label: "Reports", icon: "▦" },
-  { label: "Settings", icon: "⚙" },
+  { label: "Settings", icon: "⚙", view: "settings" },
 ];
 
 export default function Sidebar({ view, onNavigate }: { view: View; onNavigate: (v: View) => void }) {
@@ -54,10 +54,10 @@ export default function Sidebar({ view, onNavigate }: { view: View; onNavigate: 
       </nav>
 
       <div style={{ marginTop: "auto", padding: 12, borderTop: "1px solid var(--border)" }}>
-        <button style={{
+        <button onClick={() => onNavigate("settings")} style={{
           display: "flex", alignItems: "center", gap: 10, width: "100%", padding: "8px 10px",
           borderRadius: "var(--radius-sm)", border: "none", background: "transparent",
-          color: "var(--text)", fontSize: "var(--fs-md)",
+          color: "var(--text)", fontSize: "var(--fs-md)", cursor: "pointer",
         }}
           onMouseEnter={(e) => (e.currentTarget.style.background = "var(--surface-2)")}
           onMouseLeave={(e) => (e.currentTarget.style.background = "transparent")}>

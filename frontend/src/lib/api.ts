@@ -175,3 +175,81 @@ export async function listRecords(): Promise<LedgerRecord[]> {
   if (!res.ok) throw new Error(`records ${res.status}`);
   return res.json();
 }
+
+// ---------------------------------------------------------------- Metrics ----
+// The single source of truth for every number the dashboard shows. Backed by
+// a snapshot cache (see backend kuberai/metrics/) — `computed_at` is the
+// oldest of the component snapshots, an honest "as of", not "right now".
+
+export interface KpiSet {
+  cash_position: number;
+  burn_this_month: number;
+  burn_last_month: number;
+  runway_months: number | null;
+  revenue_this_month: number;
+  revenue_last_month: number;
+  receivables_outstanding: number;
+  payables_outstanding: number;
+}
+
+export interface CashflowMonth { month: string; inflow: number; outflow: number; }
+
+export interface DashboardMetrics {
+  kpis: KpiSet;
+  cashflow_trend: { months: CashflowMonth[] };
+  spend_by_category: { categories: import("../panels/SpendByCategory").SpendCategoryRow[] };
+  receivables_aging: { rows: import("../panels/ReceivablesAging").ReceivableRow[] };
+  computed_at: string;
+}
+
+export async function getDashboardMetrics(): Promise<DashboardMetrics> {
+  const res = await fetch("/api/metrics/dashboard");
+  if (!res.ok) throw new Error((await safeDetail(res)) ?? `metrics ${res.status}`);
+  return res.json();
+}
+
+// ---------------------------------------------------------------- Accounts --
+// Real, correctable balances behind the dashboard's cash-position KPI. See
+// backend kuberai/accounts/ — opening_balance is user-entered, current_balance
+// is always recomputed from opening_balance + paid records, never hand-edited.
+
+export interface Account {
+  id: string;
+  name: string;
+  currency: string;
+  opening_balance: number;
+  opening_balance_date: string | null;
+  current_balance: number;
+  balance_updated_at: string | null;
+}
+
+export async function getAccounts(): Promise<Account[]> {
+  const res = await fetch("/api/accounts");
+  if (!res.ok) throw new Error((await safeDetail(res)) ?? `accounts ${res.status}`);
+  return res.json();
+}
+
+export async function createAccount(body: {
+  name: string; currency?: string; opening_balance?: number; opening_balance_date?: string | null;
+}): Promise<Account[]> {
+  const res = await fetch("/api/accounts", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(body),
+  });
+  if (!res.ok) throw new Error((await safeDetail(res)) ?? `create account ${res.status}`);
+  return res.json();
+}
+
+export async function updateOpeningBalance(
+  accountId: string,
+  body: { opening_balance: number; opening_balance_date?: string | null },
+): Promise<Account[]> {
+  const res = await fetch(`/api/accounts/${accountId}/opening-balance`, {
+    method: "PATCH",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(body),
+  });
+  if (!res.ok) throw new Error((await safeDetail(res)) ?? `update opening balance ${res.status}`);
+  return res.json();
+}
