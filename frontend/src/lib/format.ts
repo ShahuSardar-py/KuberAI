@@ -13,8 +13,8 @@ export function moneyCompact(n: number, opts: { sign?: boolean } = {}): string {
   const s = opts.sign && n > 0 ? "+" : "";
   const a = Math.abs(n);
   const body =
-    a >= 1e7 ? `${(a / 1e7).toFixed(a >= 1e8 ? 0 : 1)}Cr`
-    : a >= 1e5 ? `${(a / 1e5).toFixed(a >= 1e6 ? 0 : 1)}L`
+    a >= 1e7 ? `${(a / 1e7).toFixed(a >= 1e8 ? 1 : 2)}Cr`
+    : a >= 1e5 ? `${(a / 1e5).toFixed(1)}L`
     : a >= 1e3 ? `${(a / 1e3).toFixed(0)}K`
     : `${Math.round(a)}`;
   return `${neg}${s}₹${body}`;

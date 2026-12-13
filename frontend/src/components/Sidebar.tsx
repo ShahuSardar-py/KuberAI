@@ -1,0 +1,65 @@
+import { company } from "../data/mock";
+
+interface NavItem { label: string; icon: string; badge?: number; active?: boolean; }
+const NAV: NavItem[] = [
+  { label: "Home", icon: "⌂", active: true },
+  { label: "Cashflow", icon: "≈" },
+  { label: "Spend", icon: "◧" },
+  { label: "Receivables", icon: "⊘" },
+  { label: "Records", icon: "▤" },
+  { label: "Alerts", icon: "◔", badge: 3 },
+  { label: "Reports", icon: "▦" },
+  { label: "Settings", icon: "⚙" },
+];
+
+export default function Sidebar() {
+  return (
+    <aside style={{
+      width: 208, flexShrink: 0, display: "flex", flexDirection: "column",
+      background: "var(--surface)", borderRight: "1px solid var(--border)",
+    }}>
+      <div style={{ display: "flex", alignItems: "center", gap: 9, height: 56, padding: "0 18px" }}>
+        <div style={{ width: 20, height: 20, borderRadius: 5, background: "var(--accent)",
+          display: "grid", placeItems: "center", color: "var(--on-accent)", fontSize: 12 }}>✦</div>
+        <span style={{ fontWeight: 700, letterSpacing: "-0.01em", fontSize: "var(--fs-lg)" }}>KuberAI</span>
+      </div>
+
+      <nav style={{ padding: "6px 10px", display: "flex", flexDirection: "column", gap: 2 }}>
+        {NAV.map((n) => (
+          <button key={n.label} style={{
+            display: "flex", alignItems: "center", gap: 11, padding: "8px 10px",
+            borderRadius: "var(--radius-sm)", border: "none", textAlign: "left",
+            background: n.active ? "var(--accent-weak)" : "transparent",
+            color: n.active ? "var(--accent-hover)" : "var(--text-2)",
+            fontSize: "var(--fs-md)", fontWeight: n.active ? 600 : 500, position: "relative",
+          }}
+            onMouseEnter={(e) => { if (!n.active) e.currentTarget.style.background = "var(--surface-2)"; }}
+            onMouseLeave={(e) => { if (!n.active) e.currentTarget.style.background = "transparent"; }}>
+            <span style={{ width: 16, textAlign: "center", fontSize: 15, opacity: 0.9 }}>{n.icon}</span>
+            {n.label}
+            {n.badge && (
+              <span className="mono" style={{ marginLeft: "auto", fontSize: "var(--fs-micro)",
+                minWidth: 16, height: 16, padding: "0 4px", borderRadius: 8, background: "var(--accent)",
+                color: "var(--on-accent)", display: "grid", placeItems: "center" }}>{n.badge}</span>
+            )}
+          </button>
+        ))}
+      </nav>
+
+      <div style={{ marginTop: "auto", padding: 12, borderTop: "1px solid var(--border)" }}>
+        <button style={{
+          display: "flex", alignItems: "center", gap: 10, width: "100%", padding: "8px 10px",
+          borderRadius: "var(--radius-sm)", border: "none", background: "transparent",
+          color: "var(--text)", fontSize: "var(--fs-md)",
+        }}
+          onMouseEnter={(e) => (e.currentTarget.style.background = "var(--surface-2)")}
+          onMouseLeave={(e) => (e.currentTarget.style.background = "transparent")}>
+          <span style={{ width: 24, height: 24, borderRadius: 6, background: "var(--surface-sunken)",
+            display: "grid", placeItems: "center", fontSize: 12 }}>🏢</span>
+          <span style={{ fontWeight: 600 }}>{company.name}</span>
+          <span style={{ marginLeft: "auto", color: "var(--text-3)" }}>▾</span>
+        </button>
+      </div>
+    </aside>
+  );
+}

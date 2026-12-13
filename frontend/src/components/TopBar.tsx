@@ -5,37 +5,47 @@ export default function TopBar({ onOpenCmd }: { onOpenCmd: () => void }) {
   const { theme, toggle } = useTheme();
   return (
     <header style={{
-      display: "flex", alignItems: "center", gap: "var(--sp-4)",
-      padding: "0 var(--sp-4)", height: 48, background: "var(--surface)",
+      display: "flex", alignItems: "center", gap: "var(--sp-4)", height: 56,
+      padding: "0 20px", background: "var(--surface)", borderBottom: "1px solid var(--border)",
     }}>
-      <div style={{ display: "flex", alignItems: "center", gap: 10 }}>
-        <div style={{ width: 10, height: 10, borderRadius: 2, background: "var(--accent)" }} />
-        <span style={{ fontWeight: 700, letterSpacing: "-0.01em" }}>KuberAI</span>
-        <span className="mono" style={{ fontSize: "var(--fs-xs)", color: "var(--text-3)",
-          border: "1px solid var(--border)", borderRadius: 3, padding: "0 5px" }}>TERMINAL</span>
-      </div>
+      {/* command-bar trigger — looks like an input, opens the ⌘K overlay */}
+      <button onClick={onOpenCmd} style={{
+        display: "flex", alignItems: "center", gap: 10, flex: 1, maxWidth: 720, height: 38,
+        padding: "0 12px", background: "var(--surface-2)", border: "1px solid var(--border-strong)",
+        borderRadius: "var(--radius-sm)", color: "var(--text-3)", fontSize: "var(--fs-md)",
+        textAlign: "left",
+      }}>
+        <span style={{ fontSize: 15 }}>⌕</span>
+        <span className="mono" style={{ flex: 1, overflow: "hidden", textOverflow: "ellipsis",
+          whiteSpace: "nowrap" }}>
+          Type a command or ask: SPEND Q3, RUNWAY, why did cloud costs rise?
+        </span>
+        <span className="kbd">Ctrl+K</span>
+      </button>
 
       <div style={{ marginLeft: "auto", display: "flex", alignItems: "center", gap: "var(--sp-3)" }}>
-        <div className="num" style={{ fontSize: "var(--fs-xs)", color: "var(--text-3)" }}>
-          {company.name} · {company.period}
-        </div>
+        <button className="mono" style={{ height: 32, padding: "0 10px", background: "transparent",
+          border: "1px solid var(--border-strong)", borderRadius: "var(--radius-sm)",
+          color: "var(--text-2)", fontSize: "var(--fs-sm)" }}>INR ₹</button>
 
-        {/* command-bar trigger */}
-        <button onClick={onOpenCmd} style={{
-          display: "flex", alignItems: "center", gap: 8, height: 30, padding: "0 10px",
-          background: "var(--surface-2)", border: "1px solid var(--border-strong)",
-          borderRadius: "var(--radius)", color: "var(--text-2)", fontSize: "var(--fs-sm)",
-        }}>
-          Ask the agent… <span className="kbd">⌘K</span>
-        </button>
-
-        <button onClick={toggle} aria-label="Toggle theme" title="Toggle terminal mode" style={{
-          height: 30, width: 30, display: "grid", placeItems: "center",
-          background: "transparent", border: "1px solid var(--border-strong)",
-          borderRadius: "var(--radius)", color: "var(--text-2)", fontSize: 14,
-        }}>
+        <button onClick={toggle} aria-label="Toggle terminal mode" title="Toggle terminal mode" style={{
+          height: 32, width: 32, display: "grid", placeItems: "center", background: "transparent",
+          border: "1px solid var(--border-strong)", borderRadius: "var(--radius-sm)",
+          color: "var(--text-2)", fontSize: 14 }}>
           {theme === "light" ? "◐" : "◑"}
         </button>
+
+        <button aria-label="Notifications" style={{ height: 32, width: 32, display: "grid",
+          placeItems: "center", background: "transparent", border: "none", color: "var(--text-2)",
+          fontSize: 16, position: "relative" }}>
+          ◔
+          <span style={{ position: "absolute", top: 5, right: 6, width: 6, height: 6, borderRadius: 3,
+            background: "var(--neg)" }} />
+        </button>
+
+        <div style={{ width: 30, height: 30, borderRadius: "50%", background: "var(--text)",
+          color: "var(--surface)", display: "grid", placeItems: "center", fontSize: "var(--fs-xs)",
+          fontWeight: 700 }}>{company.user}</div>
       </div>
     </header>
   );

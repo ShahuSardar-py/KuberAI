@@ -23,11 +23,12 @@
   --fs-md: 13px;
   --fs-lg: 15px;
   --fs-xl: 20px;
-  --fs-hero: 34px;
+  --fs-hero: 29px;
 
   /* spacing / geometry — tight, terminal-dense */
   --sp-1: 4px;  --sp-2: 8px;  --sp-3: 12px; --sp-4: 16px; --sp-5: 24px; --sp-6: 32px;
-  --radius: 4px;
+  --radius: 9px;
+  --radius-sm: 6px;
   --hair: 1px;
 
   --ease: cubic-bezier(0.2, 0, 0, 1);
@@ -37,32 +38,33 @@
 :root[data-theme="light"] {
   color-scheme: light;
 
-  --bg: #f9f9f9;            /* page plane */
+  --bg: #f5f6f8;            /* page plane */
   --surface: #ffffff;       /* panels */
-  --surface-2: #f3f4f5;     /* insets, hovers */
-  --surface-sunken: #eef0f1;
+  --surface-2: #f4f5f7;     /* insets, hovers */
+  --surface-sunken: #eef0f3;
 
-  --border: #e5e7e9;        /* hairline */
-  --border-strong: #d4d7da;
-  --grid: #eceef0;          /* chart gridlines */
+  --border: #e8eaee;        /* hairline */
+  --border-strong: #dcdfe4;
+  --grid: #eef0f3;          /* chart gridlines */
 
   --text: #16181c;
   --text-2: #5b6168;        /* secondary */
   --text-3: #8a9097;        /* tertiary / axis ticks */
   --text-inv: #ffffff;
 
-  /* accent — emerald, chrome only */
-  --accent: #059669;
-  --accent-hover: #047857;
-  --accent-weak: #e7f5ef;   /* selected row wash */
-  --accent-ring: rgba(5, 150, 105, 0.35);
+  /* accent — emerald */
+  --accent: #0b9d6e;
+  --accent-hover: #0a8a60;
+  --accent-weak: #e6f6ef;   /* selected row wash */
+  --accent-ring: rgba(11, 157, 110, 0.35);
   --on-accent: #ffffff;
 
   /* semantic — signed data only (paired with sign/arrow) */
-  --pos: #15803d;           /* gain — pure green, hue clear of emerald */
-  --pos-weak: #e8f4ec;
-  --neg: #dc2626;           /* loss */
+  --pos: #0b9d6e;           /* gain — same emerald as the accent (merged, per ref) */
+  --pos-weak: #e6f6ef;
+  --neg: #d64545;           /* loss */
   --neg-weak: #fdeaea;
+  --flow-out: #e08a8a;      /* outflow line — soft salmon */
   --warn: #b45309;          /* attention / new category */
   --warn-weak: #fbf0e1;
 
@@ -98,10 +100,11 @@
   --accent-ring: rgba(16, 185, 129, 0.45);
   --on-accent: #04110c;
 
-  --pos: #22c55e;
+  --pos: #10b981;
   --pos-weak: #0f2a1a;
   --neg: #f87171;
   --neg-weak: #2a1414;
+  --flow-out: #d98a8a;
   --warn: #f5a524;
   --warn-weak: #2a2008;
 

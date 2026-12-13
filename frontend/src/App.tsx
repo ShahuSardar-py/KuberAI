@@ -1,15 +1,16 @@
 import { useEffect, useState } from "react";
+import Sidebar from "./components/Sidebar";
 import TopBar from "./components/TopBar";
-import TickerBar from "./components/TickerBar";
 import CommandBar from "./components/CommandBar";
 import Panel from "./components/Panel";
-import KpiTile from "./components/KpiTile";
-import AreaChart from "./charts/AreaChart";
-import CategoryBars from "./charts/CategoryBars";
-import RecordsTable from "./panels/RecordsTable";
+import KpiCard from "./components/KpiCard";
+import CashflowChart from "./charts/CashflowChart";
+import SpendByCategory from "./panels/SpendByCategory";
+import ReceivablesAging from "./panels/ReceivablesAging";
+import AlertsInsights from "./panels/AlertsInsights";
+import AgentCard from "./panels/AgentCard";
 import StatusBar from "./StatusBar";
-import { kpis, cashSeries, spendByCategory } from "./data/mock";
-import { money } from "./lib/format";
+import { kpis, cashflow } from "./data/mock";
 
 export default function App() {
   const [cmd, setCmd] = useState(false);
@@ -26,51 +27,42 @@ export default function App() {
   }, []);
 
   return (
-    <div style={{ height: "100%", display: "flex", flexDirection: "column" }}>
-      <TopBar onOpenCmd={() => setCmd(true)} />
-      <TickerBar />
+    <div style={{ height: "100%", display: "flex", background: "var(--bg)" }}>
+      <Sidebar />
 
-      <main style={{ flex: 1, overflow: "auto", padding: "var(--sp-4)" }}>
-        <div style={{ display: "grid", gap: "var(--sp-4)",
-          gridTemplateColumns: "repeat(12, 1fr)", maxWidth: 1600, margin: "0 auto" }}>
+      <div style={{ flex: 1, display: "flex", flexDirection: "column", minWidth: 0 }}>
+        <TopBar onOpenCmd={() => setCmd(true)} />
 
-          <div style={{ gridColumn: "span 8" }}>
-            <Panel title="Cash position" sub="90-day balance">
-              <div style={{ display: "flex", alignItems: "baseline", gap: 12, marginBottom: 8 }}>
-                <span className="num" style={{ fontSize: "var(--fs-hero)", fontWeight: 600 }}>{money(kpis.cash)}</span>
-                <span className="num val-pos" style={{ fontSize: "var(--fs-md)" }}>▲ {kpis.cashDeltaPct}%</span>
-              </div>
-              <AreaChart data={cashSeries} />
-            </Panel>
+        <main style={{ flex: 1, overflow: "auto", padding: "22px 24px" }}>
+          <div style={{ maxWidth: 1480, margin: "0 auto", display: "flex", flexDirection: "column", gap: 20 }}>
+
+            {/* KPI row */}
+            <div style={{ display: "grid", gap: 20, gridTemplateColumns: "repeat(4, 1fr)" }}>
+              {kpis.map((k) => <KpiCard key={k.label} k={k} />)}
+            </div>
+
+            {/* cashflow + spend */}
+            <div style={{ display: "grid", gap: 20, gridTemplateColumns: "minmax(0, 2.1fr) minmax(0, 1fr)" }}>
+              <Panel title="Cashflow (12M Trend & Forecast)">
+                <CashflowChart points={cashflow.points} forecastFrom={cashflow.forecastFrom} />
+              </Panel>
+              <Panel title="Spend by Category (Q2–Q3)">
+                <SpendByCategory />
+              </Panel>
+            </div>
+
+            {/* three-up bottom row */}
+            <div style={{ display: "grid", gap: 20, gridTemplateColumns: "repeat(3, 1fr)" }}>
+              <Panel title="Receivables Aging"><ReceivablesAging /></Panel>
+              <Panel title="Alerts & Insights"><AlertsInsights /></Panel>
+              <Panel title="Added by agent" badge="AI Agent"><AgentCard /></Panel>
+            </div>
           </div>
+        </main>
 
-          <div style={{ gridColumn: "span 4" }}>
-            <Panel title="Runway" sub="at current burn">
-              <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "var(--sp-3)" }}>
-                <KpiTile label="Runway" value={`${kpis.runwayMonths.toFixed(1)} mo`} hint="to zero cash" />
-                <KpiTile label="Net burn / mo" value={money(kpis.burn)} deltaPct={kpis.burnDeltaPct} invert />
-                <KpiTile label="MRR" value={money(kpis.mrr)} deltaPct={kpis.mrrDeltaPct} />
-                <KpiTile label="Receivables" value={money(kpis.ar)} hint="AR outstanding" />
-              </div>
-            </Panel>
-          </div>
+        <StatusBar />
+      </div>
 
-          <div style={{ gridColumn: "span 7" }}>
-            <Panel title="Spend by category" sub="this month vs last"
-              actions={<span className="mono" style={{ fontSize: "var(--fs-xs)", color: "var(--warn)" }}>1 new category</span>}>
-              <CategoryBars data={spendByCategory} />
-            </Panel>
-          </div>
-
-          <div style={{ gridColumn: "span 5" }}>
-            <Panel title="Records" sub="recent" actions={<span className="kbd">6</span>}>
-              <RecordsTable />
-            </Panel>
-          </div>
-        </div>
-      </main>
-
-      <StatusBar />
       <CommandBar open={cmd} onClose={() => setCmd(false)} />
     </div>
   );

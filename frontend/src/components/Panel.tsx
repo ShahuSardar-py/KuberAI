@@ -1,28 +1,29 @@
 import type { ReactNode } from "react";
 
-interface Props { title: string; sub?: string; actions?: ReactNode; children: ReactNode; span?: number; }
+interface Props { title: string; actions?: ReactNode; badge?: string; children: ReactNode; }
 
-// Dense panel: hairline border, flat surface, tight header. No shadow in dark.
-export default function Panel({ title, sub, actions, children, span = 1 }: Props) {
+// Card panel: hairline border, soft radius, roomy padding. Header title reads
+// as a normal heading (not a tiny uppercase label), matching the dashboard spec.
+export default function Panel({ title, actions, badge, children }: Props) {
   return (
     <section style={{
-      gridColumn: `span ${span}`, background: "var(--surface)",
-      border: "1px solid var(--border)", borderRadius: "var(--radius)",
-      boxShadow: "var(--shadow)", display: "flex", flexDirection: "column", minWidth: 0,
+      background: "var(--surface)", border: "1px solid var(--border)",
+      borderRadius: "var(--radius)", boxShadow: "var(--shadow)",
+      display: "flex", flexDirection: "column", minWidth: 0,
     }}>
       <header style={{
-        display: "flex", alignItems: "baseline", justifyContent: "space-between",
-        gap: "var(--sp-2)", padding: "var(--sp-3) var(--sp-4)",
-        borderBottom: "1px solid var(--border)",
+        display: "flex", alignItems: "center", justifyContent: "space-between",
+        gap: "var(--sp-3)", padding: "16px 20px",
       }}>
-        <div style={{ display: "flex", alignItems: "baseline", gap: "var(--sp-2)", minWidth: 0 }}>
-          <h3 style={{ fontSize: "var(--fs-sm)", letterSpacing: "0.04em", textTransform: "uppercase",
-            color: "var(--text-2)", whiteSpace: "nowrap" }}>{title}</h3>
-          {sub && <span className="num" style={{ fontSize: "var(--fs-xs)", color: "var(--text-3)" }}>{sub}</span>}
-        </div>
+        <h3 style={{ fontSize: "var(--fs-lg)", fontWeight: 600, color: "var(--text)",
+          whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>{title}</h3>
+        {badge && (
+          <span className="mono" style={{ fontSize: "var(--fs-xs)", color: "var(--accent-hover)",
+            background: "var(--accent-weak)", borderRadius: 20, padding: "3px 9px", whiteSpace: "nowrap" }}>{badge}</span>
+        )}
         {actions}
       </header>
-      <div style={{ padding: "var(--sp-4)", flex: 1, minWidth: 0 }}>{children}</div>
+      <div style={{ padding: "0 20px 20px", flex: 1, minWidth: 0 }}>{children}</div>
     </section>
   );
 }
