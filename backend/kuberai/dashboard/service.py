@@ -30,7 +30,9 @@ from datetime import date
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from kuberai.dashboard import queries
+from kuberai.dashboard.panel_data import run_panel
 from kuberai.dashboard.schema import Widget
+from kuberai.dashboard.spec import PanelSpec, describe, panel_id
 from kuberai.metrics import queries as metric_queries
 from kuberai.metrics import store as metric_store
 
@@ -169,7 +171,25 @@ async def _resolve_data(session: AsyncSession, source: str, params: dict) -> dic
         period, rows = await _current_period_rows(session)
         result = metric_store.compute_category_trend(rows, params["category"], period)
         return result.value
+    if source == "panel":
+        return await run_panel(session, PanelSpec.model_validate(params))
     return {}
+
+
+async def preview_panel(session: AsyncSession, spec: PanelSpec) -> dict:
+    """Live data for a spec without saving anything."""
+    return await run_panel(session, spec)
+
+
+async def pin_panel(session: AsyncSession, spec: PanelSpec) -> None:
+    """"Spin on dashboard": save the spec; its data is re-queried on every load."""
+    await queries.upsert_widget_active(
+        session, panel_id(spec),
+        kind=spec.chart if spec.chart in ("kpi", "table") else "chart",
+        title=spec.title,
+        chart_type=None if spec.chart in ("kpi", "table") else spec.chart,
+        source="panel", params=spec.model_dump(mode="json"), reason=describe(spec),
+    )
 
 
 async def list_widgets(session: AsyncSession) -> list[Widget]:

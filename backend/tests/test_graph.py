@@ -43,6 +43,13 @@ def test_format_metrics_states_figures_and_overdue_total():
     assert "Overdue: 1, total INR 20,000." in text
 
 
+def test_negative_cash_gives_no_runway_figure():
+    m = metrics()
+    m.kpis.cash_position, m.kpis.runway_months = -200000, -2.0
+    text = format_metrics(m)
+    assert "Runway: cannot be computed" in text and "-2.0 months" not in text
+
+
 def test_parse_handoff():
     valid = {"records", "spend"}
     assert parse_handoff("HANDOFF: records", valid) == "records"
@@ -57,8 +64,8 @@ async def test_orchestrator_answers_itself(scripted):
 
 
 async def test_orchestrator_hands_off(scripted):
-    llms = scripted(fast=[], analyst=["HANDOFF: records", "Here is how to record it."])
-    assert await ask(llms, "how do I record a bill?") == [("records", "Here is how to record it.")]
+    llms = scripted(fast=[], analyst=["HANDOFF: dashboard", "I would add a bar chart."])
+    assert await ask(llms, "add a chart") == [("dashboard", "I would add a bar chart.")]
 
 
 async def test_metric_store_failure_still_answers(scripted):

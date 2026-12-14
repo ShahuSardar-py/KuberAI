@@ -18,6 +18,7 @@ dependencies = [
     "openpyxl>=3.1",
     "python-multipart>=0.0.9",
     "python-dateutil>=2.9",
+    "sqlglot>=25",
 ]
 
 [dependency-groups]

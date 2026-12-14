@@ -5,7 +5,7 @@ import CashflowChart from "../charts/CashflowChart";
 import SpendByCategory from "../panels/SpendByCategory";
 import ReceivablesAging from "../panels/ReceivablesAging";
 import AlertsInsights from "../panels/AlertsInsights";
-import AgentCard from "../panels/AgentCard";
+import PanelSpinner from "../panels/PanelSpinner";
 import AgentWidget from "../panels/AgentWidget";
 import { WIDGETS_CHANGED_EVENT } from "../components/CommandBar";
 import {
@@ -137,7 +137,7 @@ export default function HomePage() {
       <div style={{ display: "grid", gap: 20, gridTemplateColumns: "repeat(3, 1fr)" }}>
         <Panel title="Receivables Aging"><ReceivablesAging rows={data.receivables_aging.rows} /></Panel>
         <Panel title="Alerts & Insights"><AlertsInsights /></Panel>
-        <Panel title="Added by agent" badge="AI Agent"><AgentCard /></Panel>
+        <Panel title="Panel Spinner" badge="AI Agent"><PanelSpinner onPinned={setWidgets} /></Panel>
       </div>
 
       {widgets.length > 0 && (

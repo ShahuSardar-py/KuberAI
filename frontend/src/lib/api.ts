@@ -366,7 +366,7 @@ export interface DashboardWidget {
   params: Record<string, unknown>;
   reason: string;
   created_at: string;
-  data: CategoryTrendData | Record<string, never>;
+  data: CategoryTrendData | PanelData | Record<string, never>;
 }
 
 export async function getDashboardWidgets(): Promise<DashboardWidget[]> {
@@ -395,5 +395,58 @@ export async function suggestDashboardWidget(query: string | null): Promise<Sugg
     body: JSON.stringify({ query }),
   });
   if (!res.ok) throw new Error((await safeDetail(res)) ?? `suggest widget ${res.status}`);
+  return res.json();
+}
+
+// -------------------------------------------------------------- Panel Spinner --
+
+export type PanelChartType = "bar" | "line" | "pie" | "kpi" | "table";
+
+export interface PanelSpec {
+  title: string;
+  chart: PanelChartType;
+  group_by: "month" | "category" | "party" | "status" | "none";
+  [key: string]: unknown;
+}
+
+export interface PanelData {
+  points: { label: string; value: number }[];
+  total: number;
+  unit: "inr" | "count";
+}
+
+export interface SpinResult {
+  message: string; // how the request was read, or why it couldn't be built
+  spec: PanelSpec | null;
+  data: PanelData | null;
+}
+
+export async function spinPanel(request: string, previous: PanelSpec | null): Promise<SpinResult> {
+  const res = await fetch("/api/dashboard/spin", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ request, previous }),
+  });
+  if (!res.ok) throw new Error((await safeDetail(res)) ?? `spin ${res.status}`);
+  return res.json();
+}
+
+export async function previewPanel(spec: PanelSpec): Promise<SpinResult> {
+  const res = await fetch("/api/dashboard/preview", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(spec),
+  });
+  if (!res.ok) throw new Error((await safeDetail(res)) ?? `preview ${res.status}`);
+  return res.json();
+}
+
+export async function pinPanel(spec: PanelSpec): Promise<DashboardWidget[]> {
+  const res = await fetch("/api/dashboard/widgets", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(spec),
+  });
+  if (!res.ok) throw new Error((await safeDetail(res)) ?? `pin panel ${res.status}`);
   return res.json();
 }

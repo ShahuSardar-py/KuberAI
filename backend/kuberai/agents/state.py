@@ -13,6 +13,8 @@ class KuberState(MessagesState):
     next: str
     # The metric-store snapshot the orchestrator read, passed on in a handoff.
     context: str
+    # The analyst's last query and its rows, for answering follow-ups.
+    last_result: str
     # Dashboard changes proposed by agents (add/update widget). Applied by the
     # dashboard service in a later stage. Appended, never overwritten.
     dashboard_ops: Annotated[list[dict[str, Any]], operator.add]

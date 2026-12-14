@@ -18,9 +18,3 @@ export const alerts: Alert[] = [
   { title: "SaaS Subscription", body: "Duplicate charge detected on Slack (₹18,400)." },
   { title: "Tax Due Reminder", body: "GST Q3 payment due in 4 days." },
 ];
-
-export const agentAction = {
-  heading: "Action Recommendation",
-  body: "Renegotiate AWS reservation or terminate 4 idle dev instances to save ₹1.12L/mo. Auto-drafted email ready.",
-  meta: "Generated 8m ago · Terminate idles",
-};

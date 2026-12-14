@@ -38,6 +38,8 @@ def get_sessionmaker() -> async_sessionmaker:
 
 async def init_models() -> None:
     from kuberai.db.models import metadata
+    from kuberai.ledger.query import ensure_ledger_role
 
     async with get_engine().begin() as conn:
         await conn.run_sync(metadata.create_all)
+        await ensure_ledger_role(conn)
