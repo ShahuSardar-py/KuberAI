@@ -126,6 +126,8 @@ async def add_manual(session: AsyncSession, body: ManualTransactionIn) -> None:
         date=body.date, amount=signed, notes=body.description.strip() or None, party=party,
         party_id=await _client_id(session, party),
         category_id=await _category_id(session, body.category), reference=body.reference,
+        gst_amount=None if body.gst_amount is None else Decimal(str(body.gst_amount)),
+        tds_amount=None if body.tds_amount is None else Decimal(str(body.tds_amount)),
         origin="manual",
     ))
     if body.invoice_id:

@@ -3,7 +3,7 @@ from __future__ import annotations
 from datetime import date
 from typing import Literal
 
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, model_validator
 
 
 class ManualTransactionIn(BaseModel):
@@ -15,7 +15,17 @@ class ManualTransactionIn(BaseModel):
     party: str | None = None
     category: str | None = None
     reference: str | None = None
+    gst_amount: float | None = Field(default=None, ge=0)
+    tds_amount: float | None = Field(default=None, ge=0)
     invoice_id: str | None = None
+
+
+    @model_validator(mode="after")
+    def _tax_within_amount(self):
+        for label, v in (("GST", self.gst_amount), ("TDS", self.tds_amount)):
+            if v is not None and v > self.amount:
+                raise ValueError(f"{label} cannot exceed the amount")
+        return self
 
 
 class LinkIn(BaseModel):

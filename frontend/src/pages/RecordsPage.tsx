@@ -1,5 +1,6 @@
-import { useEffect, useState, type FormEvent } from "react";
+import { useEffect, useState } from "react";
 import Panel from "../components/Panel";
+import QuickEntry from "../components/QuickEntry";
 import { cell, input, outline, primary } from "../components/forms";
 import { money } from "../lib/format";
 import {
@@ -7,7 +8,6 @@ import {
   type Account, type Invoice, type Transaction,
 } from "../lib/api";
 
-const today = () => new Date().toLocaleDateString("en-CA"); // YYYY-MM-DD, local
 
 const invoiceLabel = (i: Invoice) =>
   `${i.invoice_number} · ${i.client_name} · ${money(i.linkable)} open${i.status === "paid" ? " (marked paid)" : ""}`;
@@ -16,8 +16,9 @@ export default function RecordsPage() {
   const [rows, setRows] = useState<Transaction[] | null>(null);
   const [invoices, setInvoices] = useState<Invoice[]>([]);
   const [accounts, setAccounts] = useState<Account[]>([]);
-  const [showForm, setShowForm] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [selecting, setSelecting] = useState(false);
+  const [selected, setSelected] = useState<Set<string>>(new Set());
 
   const refreshChoices = () => {
     getInvoices().then((all) => setInvoices(all.filter((i) => i.linkable > 0))).catch(() => {});
@@ -40,15 +41,92 @@ export default function RecordsPage() {
     }
   }
 
+  function toggleSelect(id: string) {
+    setSelected((prev) => {
+      const next = new Set(prev);
+      if (next.has(id)) next.delete(id); else next.add(id);
+      return next;
+    });
+  }
+
+  function toggleAll() {
+    if (!rows) return;
+    if (selected.size === rows.length) {
+      setSelected(new Set());
+    } else {
+      setSelected(new Set(rows.map((r) => r.id)));
+    }
+  }
+
+  function exitActions() {
+    setSelecting(false);
+    setSelected(new Set());
+  }
+
+  async function bulkDelete() {
+    if (selected.size === 0) return;
+    const count = selected.size;
+    if (!confirm(`Delete ${count} record${count > 1 ? "s" : ""}?`)) return;
+    setError(null);
+    try {
+      let latest: Transaction[] = rows ?? [];
+      for (const id of selected) {
+        latest = await deleteTransaction(id);
+      }
+      setRows(latest);
+      refreshChoices();
+      exitActions();
+    } catch (e) {
+      setError(String(e));
+      setRows(await getTransactions().catch(() => rows ?? []));
+      refreshChoices();
+    }
+  }
+
+  const allSelected = rows != null && rows.length > 0 && selected.size === rows.length;
+
   return (
     <div style={{ maxWidth: 1200, margin: "0 auto", display: "flex", flexDirection: "column", gap: 16 }}>
       {error && <div className="val-neg" style={{ fontSize: "var(--fs-sm)" }}>⚠ {error}</div>}
-      <Panel title="Records" badge={rows ? `${rows.length}` : undefined}
-        actions={<button style={primary} onClick={() => setShowForm((s) => !s)}>{showForm ? "Cancel" : "+ New record"}</button>}>
-        {showForm && (
-          <NewTransactionForm accounts={accounts} invoices={invoices}
-            onSave={async (body) => { if (await change(() => createTransaction(body))) setShowForm(false); }} />
+      <Panel title="Records" badge={rows ? `${rows.length}` : undefined}>
+        <QuickEntry accounts={accounts} invoices={invoices} recent={rows ?? []}
+          onSave={(body) => change(() => createTransaction(body))} />
+
+        {rows && rows.length > 0 && (
+          <div style={{ display: "flex", alignItems: "center", gap: 8, marginBottom: 4 }}>
+            {!selecting ? (
+              <button style={{ ...outline, height: 26, padding: "0 10px", fontSize: "var(--fs-xs)" }}
+                onClick={() => setSelecting(true)}>
+                Actions
+              </button>
+            ) : (
+              <>
+                <button style={{ ...outline, height: 26, padding: "0 10px", fontSize: "var(--fs-xs)" }}
+                  onClick={exitActions}>
+                  Cancel
+                </button>
+                <button style={{ ...outline, height: 26, padding: "0 10px", fontSize: "var(--fs-xs)" }}
+                  onClick={toggleAll}>
+                  {allSelected ? "Deselect all" : "Select all"}
+                </button>
+                {selected.size > 0 && (
+                  <button style={{
+                    ...primary, height: 26, padding: "0 10px", fontSize: "var(--fs-xs)",
+                    background: "var(--neg)", color: "#fff",
+                  }} onClick={bulkDelete}>
+                    Delete {selected.size} record{selected.size > 1 ? "s" : ""}
+                  </button>
+                )}
+                {selected.size > 0 && (
+                  <span style={{ color: "var(--text-3)", fontSize: "var(--fs-xs)" }}>
+                    {selected.size} selected
+                  </span>
+                )}
+              </>
+            )}
+          </div>
         )}
+
         {rows && rows.length === 0 && (
           <div style={{ color: "var(--text-3)", fontSize: "var(--fs-sm)" }}>
             Nothing yet. Add one here, or upload records from the Ingestion page.
@@ -59,12 +137,32 @@ export default function RecordsPage() {
             <table className="num" style={{ width: "100%", borderCollapse: "collapse", fontSize: "var(--fs-sm)" }}>
               <thead>
                 <tr style={{ color: "var(--text-3)", fontSize: "var(--fs-xs)" }}>
-                  {["Date", "Party", "Account", "Amount", "Invoice", ""].map((h) => <th key={h} style={{ ...cell, fontWeight: 500 }}>{h}</th>)}
+                  {selecting && (
+                    <th style={{ ...cell, width: 32, textAlign: "center" }}>
+                      <input type="checkbox" checked={allSelected} onChange={toggleAll}
+                        style={{ cursor: "pointer" }} />
+                    </th>
+                  )}
+                  {["Date", "Party", "Account", "Amount", "Invoice"].map((h) => (
+                    <th key={h} style={{ ...cell, fontWeight: 500 }}>{h}</th>
+                  ))}
                 </tr>
               </thead>
               <tbody>
                 {rows.map((t) => (
-                  <tr key={t.id} style={{ borderTop: "1px solid var(--border)" }}>
+                  <tr key={t.id} style={{
+                    borderTop: "1px solid var(--border)",
+                    background: selected.has(t.id) ? "var(--surface-2)" : undefined,
+                    cursor: selecting ? "pointer" : undefined,
+                  }} onClick={selecting ? () => toggleSelect(t.id) : undefined}>
+                    {selecting && (
+                      <td style={{ ...cell, width: 32, textAlign: "center" }}>
+                        <input type="checkbox" checked={selected.has(t.id)}
+                          onChange={() => toggleSelect(t.id)}
+                          onClick={(e) => e.stopPropagation()}
+                          style={{ cursor: "pointer" }} />
+                      </td>
+                    )}
                     <td style={cell}>{t.date}</td>
                     <td style={cell}>
                       {t.party ?? "—"}
@@ -78,19 +176,13 @@ export default function RecordsPage() {
                     </td>
                     <td style={cell}>
                       {t.invoices.join(", ")}
-                      {t.amount > 0 && t.unlinked > 0 && invoices.length > 0 && (
+                      {!selecting && t.amount > 0 && t.unlinked > 0 && invoices.length > 0 && (
                         <select value="" style={{ ...input, height: 26, maxWidth: 190, marginLeft: t.invoices.length ? 8 : 0 }}
                           onChange={(e) => { const id = e.target.value; if (id) change(() => linkTransaction(t.id, id)); }}>
                           <option value="">Link invoice…</option>
                           {invoices.map((i) => <option key={i.id} value={i.id}>{invoiceLabel(i)}</option>)}
                         </select>
                       )}
-                    </td>
-                    <td style={cell}>
-                      <button style={{ ...outline, height: 26, padding: "0 10px" }}
-                        onClick={() => { if (confirm("Delete this record?")) change(() => deleteTransaction(t.id)); }}>
-                        Delete
-                      </button>
                     </td>
                   </tr>
                 ))}
@@ -100,68 +192,5 @@ export default function RecordsPage() {
         )}
       </Panel>
     </div>
-  );
-}
-
-function NewTransactionForm({ accounts, invoices, onSave }: {
-  accounts: Account[]; invoices: Invoice[];
-  onSave: (body: Parameters<typeof createTransaction>[0]) => Promise<void>;
-}) {
-  const [f, setF] = useState({ date: today(), direction: "credit" as "credit" | "debit", amount: "",
-    account: "", party: "", description: "", category: "", reference: "", invoice_id: "" });
-  const [busy, setBusy] = useState(false);
-  const set = (patch: Partial<typeof f>) => setF((old) => ({ ...old, ...patch }));
-
-  async function submit(e: FormEvent) {
-    e.preventDefault();
-    setBusy(true);
-    await onSave({ ...f, amount: Number(f.amount), party: f.party || null, category: f.category || null,
-      reference: f.reference || null, invoice_id: f.direction === "credit" && f.invoice_id ? f.invoice_id : null });
-    setBusy(false);
-  }
-
-  const label = { display: "flex", flexDirection: "column", gap: 4, fontSize: "var(--fs-xs)", color: "var(--text-3)" } as const;
-
-  return (
-    <form onSubmit={submit} style={{ display: "grid", gridTemplateColumns: "repeat(4, minmax(0, 1fr))", gap: 12, marginBottom: 18 }}>
-      <label style={label}>Type
-        <select style={input} value={f.direction} onChange={(e) => set({ direction: e.target.value as "credit" | "debit" })}>
-          <option value="credit">Credit (money in)</option>
-          <option value="debit">Debit (money out)</option>
-        </select>
-      </label>
-      <label style={label}>Amount
-        <input style={input} type="number" min="0.01" step="0.01" required value={f.amount} onChange={(e) => set({ amount: e.target.value })} />
-      </label>
-      <label style={label}>Date
-        <input style={input} type="date" required value={f.date} onChange={(e) => set({ date: e.target.value })} />
-      </label>
-      <label style={label}>Account
-        <input style={input} required list="account-names" placeholder="e.g. HDFC Current" value={f.account} onChange={(e) => set({ account: e.target.value })} />
-        <datalist id="account-names">{accounts.map((a) => <option key={a.id} value={a.name} />)}</datalist>
-      </label>
-      <label style={label}>Party (client / vendor)
-        <input style={input} value={f.party} onChange={(e) => set({ party: e.target.value })} />
-      </label>
-      <label style={label}>Notes
-        <input style={input} value={f.description} onChange={(e) => set({ description: e.target.value })} />
-      </label>
-      <label style={label}>Category
-        <input style={input} value={f.category} onChange={(e) => set({ category: e.target.value })} />
-      </label>
-      <label style={label}>Reference
-        <input style={input} value={f.reference} onChange={(e) => set({ reference: e.target.value })} />
-      </label>
-      <label style={label}>Invoice (credit only)
-        <select style={input} disabled={f.direction !== "credit"} value={f.direction === "credit" ? f.invoice_id : ""}
-          onChange={(e) => set({ invoice_id: e.target.value })}>
-          <option value="">{invoices.length ? "None" : "No open invoices"}</option>
-          {invoices.map((i) => <option key={i.id} value={i.id}>{invoiceLabel(i)}</option>)}
-        </select>
-      </label>
-      <div style={{ gridColumn: "1 / -1" }}>
-        <button type="submit" style={primary} disabled={busy}>{busy ? "Saving…" : "Save record"}</button>
-      </div>
-    </form>
   );
 }

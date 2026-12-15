@@ -460,6 +460,8 @@ export interface NewTransaction {
   party: string | null;
   category: string | null;
   reference: string | null;
+  gst_amount: number | null;
+  tds_amount: number | null;
   invoice_id: string | null;
 }
 
