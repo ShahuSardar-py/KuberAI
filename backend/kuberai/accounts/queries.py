@@ -98,3 +98,19 @@ async def create_account(
     if result is None:
         raise ValueError(f"An account named {name!r} already exists")
     return str(result)
+
+
+async def update_account(session: AsyncSession, account_id: str, values: dict) -> int:
+    result = await session.execute(accounts.update().where(accounts.c.id == account_id).values(**values))
+    return result.rowcount
+
+
+async def account_has_transactions(session: AsyncSession, account_id: str) -> bool:
+    exists = await session.execute(
+        select(transactions.c.id).where(transactions.c.account_id == account_id).limit(1))
+    return exists.first() is not None
+
+
+async def delete_account(session: AsyncSession, account_id: str) -> int:
+    result = await session.execute(accounts.delete().where(accounts.c.id == account_id))
+    return result.rowcount

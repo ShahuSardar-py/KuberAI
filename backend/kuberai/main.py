@@ -8,6 +8,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from kuberai import __version__
 from kuberai.api.routes import (
     accounts,
+    alerts,
     chat,
     clients,
     dashboard,
@@ -18,6 +19,8 @@ from kuberai.api.routes import (
     metrics,
     transactions,
 )
+from kuberai.api.routes import settings as settings_route
+from kuberai.compliance.service import reset_stale_analysis
 from kuberai.config import get_settings
 from kuberai.db.engine import init_models
 
@@ -26,6 +29,7 @@ from kuberai.db.engine import init_models
 async def lifespan(app: FastAPI):
     if get_settings().database_url:
         await init_models()
+        await reset_stale_analysis()
     yield
 
 
@@ -47,6 +51,8 @@ def create_app() -> FastAPI:
     app.include_router(invoices.router)
     app.include_router(dashboard.router)
     app.include_router(transactions.router)
+    app.include_router(alerts.router)
+    app.include_router(settings_route.router)
     return app
 
 

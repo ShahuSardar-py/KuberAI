@@ -7,6 +7,7 @@ from contextlib import asynccontextmanager
 from fastapi import APIRouter, HTTPException
 
 from kuberai.accounts.service import sync_accounts
+from kuberai.compliance.service import scan_new_records
 from kuberai.db.engine import get_sessionmaker
 from kuberai.metrics.snapshots import recompute_dashboard
 from kuberai.transactions import service
@@ -31,6 +32,7 @@ async def _write():
     async with sm() as session, session.begin():
         await sync_accounts(session)
         await recompute_dashboard(session)
+    await scan_new_records()
 
 
 async def _list() -> list[Transaction]:

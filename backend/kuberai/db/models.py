@@ -88,8 +88,13 @@ accounts = Table(
     Column("current_balance", DECIMAL(14, 2), nullable=False, server_default="0"),
     Column("balance_updated_at", DateTime(timezone=True), nullable=True),
     Column("is_primary", Boolean, nullable=False, server_default="false"),
+    Column("kind", String(16), nullable=False, server_default="other"),  # current | savings | credit_card | cash | other
+    Column("bank_name", String(128), nullable=True),
+    Column("account_last4", String(4), nullable=True),
+    Column("archived", Boolean, nullable=False, server_default="false"),
     Column("created_at", DateTime(timezone=True), server_default=func.now(), nullable=False),
     UniqueConstraint("tenant_id", "workspace_id", "name", name="uq_account_scope_name"),
+    CheckConstraint("kind IN ('current', 'savings', 'credit_card', 'cash', 'other')", name="ck_account_kind"),
 )
 Index(
     "uq_account_one_primary", accounts.c.tenant_id, accounts.c.workspace_id,
@@ -263,6 +268,7 @@ transactions = Table(
     Column("transfer_pair_id", UUID(as_uuid=True), nullable=True),
     Column("origin", String(16), nullable=False, server_default="statement"),  # statement | manual
     Column("raw_row_id", UUID(as_uuid=True), ForeignKey("raw_rows.id"), nullable=True, unique=True),
+    Column("scanned_at", DateTime(timezone=True), nullable=True),  # NULL = compliance rules have not seen it yet
     _created_at(),
     CheckConstraint("amount <> 0", name="ck_transaction_amount_nonzero"),
     CheckConstraint("origin IN ('statement', 'manual')", name="ck_transaction_origin"),
@@ -284,4 +290,43 @@ allocations = Table(
     _created_at(),
     CheckConstraint("amount > 0", name="ck_allocation_amount_positive"),
     CheckConstraint("(invoice_id IS NULL) <> (bill_id IS NULL)", name="ck_allocation_one_document"),
+)
+
+
+# Findings of the compliance/anomaly engine. The fingerprint (rule + the record(s) involved) makes
+# a scan idempotent: a finding is raised once, and stays dismissed once the user dismisses it.
+alerts = Table(
+    "alerts",
+    metadata,
+    *_scope(),
+    Column("transaction_id", UUID(as_uuid=True),
+           ForeignKey("transactions.id", ondelete="CASCADE"), nullable=False, index=True),
+    Column("rule", String(48), nullable=False),
+    Column("severity", String(8), nullable=False),
+    Column("title", Text, nullable=False),
+    Column("evidence", JSON, nullable=False),  # the numbers the rule used, shown to the user and the LLM
+    Column("fingerprint", String(160), nullable=False),
+    Column("status", String(16), nullable=False, server_default="open"),
+    Column("analysis", Text, nullable=True),  # the LLM's deeper read; never decides whether to alert
+    Column("analysis_status", String(8), nullable=False, server_default="none"),
+    _created_at(),
+    UniqueConstraint("tenant_id", "workspace_id", "fingerprint", name="uq_alert_fingerprint"),
+    CheckConstraint("severity IN ('low', 'medium', 'high')", name="ck_alert_severity"),
+    CheckConstraint("status IN ('open', 'acknowledged', 'dismissed')", name="ck_alert_status"),
+    CheckConstraint("analysis_status IN ('none', 'pending', 'done', 'failed')", name="ck_alert_analysis_status"),
+)
+
+
+# Business-level settings (one row per workspace). Everything else about the business lives in its
+# own tables; this is the small bag of knobs the user controls from Settings -> Business.
+settings = Table(
+    "settings",
+    metadata,
+    Column("tenant_id", String(64), primary_key=True, server_default="default"),
+    Column("workspace_id", String(64), primary_key=True, server_default="default"),
+    Column("business_name", String(128), nullable=False, server_default="My Business"),
+    Column("base_currency", String(8), nullable=False, server_default="INR"),  # display + default for new records
+    Column("gstin", String(16), nullable=True),
+    Column("updated_at", DateTime(timezone=True), server_default=func.now(), onupdate=func.now(),
+           nullable=False),
 )

@@ -4,8 +4,15 @@ from __future__ import annotations
 
 from fastapi import APIRouter, HTTPException
 
-from kuberai.accounts.schema import Account, CreateAccount, SetOpeningBalance
-from kuberai.accounts.service import create_account, list_accounts, set_opening_balance
+from kuberai.accounts.schema import Account, CreateAccount, SetOpeningBalance, UpdateAccount
+from kuberai.accounts.service import (
+    archive_account,
+    create_account,
+    delete_account,
+    list_accounts,
+    set_opening_balance,
+    update_account,
+)
 from kuberai.db.engine import get_sessionmaker
 
 router = APIRouter(prefix="/api/accounts", tags=["accounts"])
@@ -58,3 +65,41 @@ async def patch_opening_balance(account_id: str, body: SetOpeningBalance) -> lis
     if not any(a.id == account_id for a in accounts):
         raise HTTPException(status_code=404, detail="Account not found")
     return accounts
+
+
+@router.patch("/{account_id}", response_model=list[Account])
+async def patch_account(account_id: str, body: UpdateAccount) -> list[Account]:
+    sm = get_sessionmaker()
+    try:
+        async with sm() as session, session.begin():
+            await update_account(session, account_id, body)
+    except ValueError as exc:
+        status = 404 if "not found" in str(exc).lower() else 409
+        raise HTTPException(status_code=status, detail=str(exc)) from exc
+    async with sm() as session:
+        return await list_accounts(session)
+
+
+@router.post("/{account_id}/archive", response_model=list[Account])
+async def archive(account_id: str, unarchive: bool = False) -> list[Account]:
+    sm = get_sessionmaker()
+    try:
+        async with sm() as session, session.begin():
+            await archive_account(session, account_id, archived=not unarchive)
+    except ValueError as exc:
+        raise HTTPException(status_code=404, detail=str(exc)) from exc
+    async with sm() as session:
+        return await list_accounts(session)
+
+
+@router.delete("/{account_id}", response_model=list[Account])
+async def delete(account_id: str) -> list[Account]:
+    sm = get_sessionmaker()
+    try:
+        async with sm() as session, session.begin():
+            await delete_account(session, account_id)
+    except ValueError as exc:
+        status = 404 if "not found" in str(exc).lower() else 409
+        raise HTTPException(status_code=status, detail=str(exc)) from exc
+    async with sm() as session:
+        return await list_accounts(session)

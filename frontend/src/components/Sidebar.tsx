@@ -1,8 +1,8 @@
-import { company } from "../data/mock";
+import { useSettings } from "../lib/useSettings";
 import type { View } from "../App";
 import kuberIcon from "../theme/kuberai-icon.png";
 
-interface NavItem { label: string; icon: string; badge?: number; view?: View; }
+interface NavItem { label: string; icon: string; view?: View; }
 const NAV: NavItem[] = [
   { label: "Home", icon: "⌂", view: "home" },
   { label: "Cashflow", icon: "≈" },
@@ -10,12 +10,15 @@ const NAV: NavItem[] = [
   { label: "Receivables", icon: "⊘", view: "receivables" },
   { label: "Ingestion", icon: "⇪", view: "ingestion" },
   { label: "Records", icon: "▤", view: "records" },
-  { label: "Alerts", icon: "◔", badge: 3 },
+  { label: "Alerts", icon: "◔", view: "alerts" },
   { label: "Reports", icon: "▦" },
   { label: "Settings", icon: "⚙", view: "settings" },
 ];
 
-export default function Sidebar({ view, onNavigate }: { view: View; onNavigate: (v: View) => void }) {
+export default function Sidebar({ view, onNavigate, alertCount }: {
+  view: View; onNavigate: (v: View) => void; alertCount: number;
+}) {
+  const { settings } = useSettings();
   return (
     <aside style={{
       width: 208, flexShrink: 0, display: "flex", flexDirection: "column",
@@ -46,10 +49,10 @@ export default function Sidebar({ view, onNavigate }: { view: View; onNavigate: 
               onMouseLeave={(e) => { if (!active) e.currentTarget.style.background = "transparent"; }}>
               <span style={{ width: 16, textAlign: "center", fontSize: 15, opacity: 0.9 }}>{n.icon}</span>
               {n.label}
-              {n.badge && (
+              {n.view === "alerts" && alertCount > 0 && (
                 <span className="mono" style={{ marginLeft: "auto", fontSize: "var(--fs-micro)",
                   minWidth: 16, height: 16, padding: "0 4px", borderRadius: 8, background: "var(--accent)",
-                  color: "var(--on-accent)", display: "grid", placeItems: "center" }}>{n.badge}</span>
+                  color: "var(--on-accent)", display: "grid", placeItems: "center" }}>{alertCount}</span>
               )}
             </button>
           );
@@ -66,7 +69,7 @@ export default function Sidebar({ view, onNavigate }: { view: View; onNavigate: 
           onMouseLeave={(e) => (e.currentTarget.style.background = "transparent")}>
           <span style={{ width: 24, height: 24, borderRadius: 6, background: "var(--surface-sunken)",
             display: "grid", placeItems: "center", fontSize: 12 }}>🏢</span>
-          <span style={{ fontWeight: 600 }}>{company.name}</span>
+          <span style={{ fontWeight: 600 }}>{settings.business_name}</span>
           <span style={{ marginLeft: "auto", color: "var(--text-3)" }}>▾</span>
         </button>
       </div>

@@ -21,6 +21,7 @@ async def _refreshed_list() -> list[Invoice]:
 
 async def _resync() -> None:
     from kuberai.accounts.service import sync_accounts
+    from kuberai.compliance.service import scan_new_records
     from kuberai.metrics.snapshots import recompute_dashboard
 
     sm = get_sessionmaker()
@@ -28,6 +29,7 @@ async def _resync() -> None:
         await sync_accounts(session)
     async with sm() as session, session.begin():
         await recompute_dashboard(session)
+    await scan_new_records()
 
 
 @router.get("", response_model=list[Invoice])

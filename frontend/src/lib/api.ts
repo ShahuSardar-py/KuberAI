@@ -192,10 +192,16 @@ export async function getDashboardMetrics(): Promise<DashboardMetrics> {
 // backend kuberai/accounts/ — opening_balance is user-entered, current_balance
 // is always recomputed from opening_balance + paid records, never hand-edited.
 
+export type AccountKind = "current" | "savings" | "credit_card" | "cash" | "other";
+
 export interface Account {
   id: string;
   name: string;
   currency: string;
+  kind: AccountKind;
+  bank_name: string | null;
+  account_last4: string | null;
+  archived: boolean;
   opening_balance: number;
   opening_balance_date: string | null;
   current_balance: number;
@@ -209,7 +215,8 @@ export async function getAccounts(): Promise<Account[]> {
 }
 
 export async function createAccount(body: {
-  name: string; currency?: string; opening_balance?: number; opening_balance_date?: string | null;
+  name: string; currency?: string; kind?: AccountKind; bank_name?: string | null;
+  account_last4?: string | null; opening_balance?: number; opening_balance_date?: string | null;
 }): Promise<Account[]> {
   const res = await fetch("/api/accounts", {
     method: "POST",
@@ -232,6 +239,40 @@ export async function updateOpeningBalance(
   if (!res.ok) throw new Error((await safeDetail(res)) ?? `update opening balance ${res.status}`);
   return res.json();
 }
+
+export async function updateAccount(
+  accountId: string,
+  body: { name?: string; kind?: AccountKind; bank_name?: string | null;
+          account_last4?: string | null; currency?: string },
+): Promise<Account[]> {
+  return json<Account[]>(`/api/accounts/${accountId}`, {
+    method: "PATCH", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body),
+  });
+}
+export const archiveAccount = (id: string, unarchive = false) =>
+  json<Account[]>(`/api/accounts/${id}/archive?unarchive=${unarchive}`, { method: "POST" });
+export const deleteAccount = (id: string) =>
+  json<Account[]>(`/api/accounts/${id}`, { method: "DELETE" });
+
+// -------------------------------------------------- Business settings ------
+
+export const CURRENCIES = ["INR", "USD", "EUR", "GBP", "AED", "SGD", "AUD", "CAD"] as const;
+export type Currency = typeof CURRENCIES[number];
+export const CURRENCY_SYMBOLS: Record<Currency, string> = {
+  INR: "₹", USD: "$", EUR: "€", GBP: "£", AED: "AED", SGD: "S$", AUD: "A$", CAD: "C$",
+};
+
+export interface Settings {
+  business_name: string;
+  base_currency: string;
+  gstin: string | null;
+}
+
+export const getSettings = () => json<Settings>("/api/settings");
+export const updateSettings = (body: Partial<Settings>) =>
+  json<Settings>("/api/settings", {
+    method: "PATCH", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body),
+  });
 
 // ---------------------------------------------------------------- Clients --
 
@@ -481,3 +522,25 @@ export const linkTransaction = (id: string, invoice_id: string) =>
   json<Transaction[]>(`/api/transactions/${id}/link`, postJson({ invoice_id }));
 export const deleteTransaction = (id: string) =>
   json<Transaction[]>(`/api/transactions/${id}`, { method: "DELETE" });
+
+// --- compliance and anomaly alerts -----------------------------------------
+
+export type AlertSeverity = "low" | "medium" | "high";
+export type AlertStatus = "open" | "acknowledged" | "dismissed";
+export interface Alert {
+  id: string; transaction_id: string; rule: string; severity: AlertSeverity; title: string;
+  evidence: Record<string, unknown>; status: AlertStatus; analysis: string | null;
+  analysis_status: "none" | "pending" | "done" | "failed"; created_at: string;
+  date: string; direction: "credit" | "debit"; amount: number; party: string | null;
+  account: string | null; category: string | null;
+}
+export interface AlertSummary { open: number; high: number; analysing: number; }
+
+export const getAlerts = () => json<Alert[]>("/api/alerts");
+export const getAlertSummary = () => json<AlertSummary>("/api/alerts/summary");
+export const setAlertStatus = (id: string, status: AlertStatus) =>
+  json<Alert>(`/api/alerts/${id}`, { method: "PATCH", headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ status }) });
+export const analyzeAlert = (id: string) => json<Alert>(`/api/alerts/${id}/analyze`, { method: "POST" });
+export const scanAlerts = (all = false) =>
+  json<{ new_alerts: number }>(`/api/alerts/scan?all=${all}`, { method: "POST" });

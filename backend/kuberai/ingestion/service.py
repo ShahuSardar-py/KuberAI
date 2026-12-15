@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from kuberai.accounts.service import sync_accounts
+from kuberai.compliance.service import scan_new_records
 from kuberai.db.engine import get_sessionmaker
 from kuberai.metrics.snapshots import recompute_dashboard
 from kuberai.transactions.service import ImportResult, import_records
@@ -21,4 +22,5 @@ async def commit_rows(
         await sync_accounts(session)
     async with sm() as session, session.begin():
         await recompute_dashboard(session)
+    await scan_new_records()
     return result
