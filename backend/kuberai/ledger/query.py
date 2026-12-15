@@ -29,7 +29,8 @@ async def ensure_ledger_role(conn: AsyncConnection) -> None:
         (f"DO $$ BEGIN IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = '{ROLE}') "
          f"THEN CREATE ROLE {ROLE} NOLOGIN; END IF; END $$"),
         f"GRANT USAGE ON SCHEMA public TO {ROLE}",
-        f"GRANT SELECT ON records TO {ROLE}",
+        f"REVOKE ALL ON ALL TABLES IN SCHEMA public FROM {ROLE}",
+        f"GRANT SELECT ON ledger TO {ROLE}",
         f"GRANT {ROLE} TO CURRENT_USER",
     ):
         await conn.exec_driver_sql(stmt)

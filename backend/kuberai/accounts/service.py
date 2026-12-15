@@ -11,21 +11,16 @@ from kuberai.accounts import queries, store
 from kuberai.accounts.schema import Account
 
 
-async def sync_accounts(session: AsyncSession, new_rows: list[dict] | None = None) -> None:
-    """Auto-provision any account name introduced by `new_rows` (an ingestion
-    batch), then recompute every account's current_balance from scratch.
-    Recomputing everything (rather than applying a delta) is simpler and
-    matches the metric-snapshot philosophy: balances are always a pure
-    function of (opening_balance, paid records), never hand-patched."""
-    if new_rows:
-        await queries.ensure_accounts(session, store.account_names_in(new_rows))
-
+async def sync_accounts(session: AsyncSession) -> None:
+    """Recompute every account's current_balance from scratch. Recomputing
+    everything (rather than applying a delta) is simpler and matches the
+    metric-snapshot philosophy: a balance is always opening balance + credits
+    - debits, never hand-patched."""
     existing = await queries.fetch_accounts(session)
     if not existing:
         return
     opening = {a["name"]: a["opening_balance"] for a in existing}
-    paid_rows = await queries.fetch_paid_rows(session)
-    balances = store.compute_balances(paid_rows, opening)
+    balances = store.compute_balances(await queries.fetch_movement(session), opening)
     await queries.update_balances(session, balances, datetime.now(UTC))
 
 

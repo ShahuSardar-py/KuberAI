@@ -1,11 +1,11 @@
-date,type,party,category,amount,gst_amount,tds_amount,currency,status,due_date,paid_date,account,reference,notes
-2026-11-01,invoice,Acme Retail,Consulting,118000,18000,0,INR,paid,2026-11-15,2026-11-10,HDFC Current,INV-1041,Nov retainer
-2026-11-03,bill,AWS,Cloud,65000,9915,0,INR,paid,,2026-11-03,HDFC Current,BILL-7781,EC2 + S3
-2026-11-05,bill,Vercel,Hosting,8500,1297,0,INR,paid,,2026-11-05,HDFC Current,BILL-7782,
-2026-11-07,invoice,Globex Corp,Consulting,236000,36000,2360,INR,due,2026-11-21,,HDFC Current,INV-1042,TDS 1% deducted
-2026-11-10,expense,WeWork,Rent,45000,0,0,INR,paid,,2026-11-10,HDFC Current,,Office desk rent
-2026-11-12,bill,Figma,SaaS tools,7200,1098,0,INR,paid,,2026-11-12,HDFC Current,BILL-7783,Design seats
-2026-11-15,invoice,Hedge Co,Consulting,165000,25169,0,INR,overdue,2026-10-30,,HDFC Current,INV-1033,Payment overdue
-2026-11-18,bill,GitHub,SaaS tools,3800,580,0,INR,paid,,2026-11-18,HDFC Current,BILL-7784,Org seats
-2026-11-20,expense,Payroll run,Payroll,2100000,0,0,INR,paid,,2026-11-20,HDFC Current,,November salaries
-2026-11-25,invoice,BluePeak Ltd,Consulting,510000,77797,5100,INR,due,2026-12-05,,HDFC Current,INV-1043,
+date,direction,amount,party,category,account,reference,notes,gst_amount,tds_amount,currency
+2026-11-01,credit,118000,Acme Retail,Consulting,HDFC Current,INV-1041,Nov retainer,18000,0,INR
+2026-11-03,debit,65000,AWS,Cloud,HDFC Current,BILL-7781,EC2 + S3,9915,0,INR
+2026-11-05,debit,8500,Vercel,Hosting,HDFC Current,BILL-7782,,1297,0,INR
+2026-11-10,debit,120000,Payroll,Salaries,HDFC Current,SAL-NOV,November salaries,,,INR
+2026-11-18,credit,59000,Globex Ltd,Consulting,HDFC Current,INV-1042,Sprint 4,9000,5900,INR
+2026-12-01,credit,118000,Acme Retail,Consulting,HDFC Current,INV-1044,December retainer,18000,0,INR
+2026-12-03,debit,65000,AWS,Cloud,HDFC Current,BILL-7785,EC2 + S3 + RDS,9915,0,INR
+2026-12-05,debit,9200,Vercel,Hosting,HDFC Current,BILL-7786,New category this month,1403,0,INR
+2026-12-08,debit,18000,WeWork,Rent,HDFC Current,RENT-DEC,Coworking,2745,0,INR
+2026-12-10,debit,120000,Payroll,Salaries,HDFC Current,SAL-DEC,December salaries,,,INR

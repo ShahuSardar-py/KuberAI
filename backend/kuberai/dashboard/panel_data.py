@@ -4,46 +4,52 @@ from __future__ import annotations
 
 from datetime import date
 
-from sqlalchemy import Select, func, or_, select
+from sqlalchemy import Boolean, Column, Date, MetaData, Numeric, Select, String, Table, func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from kuberai.dashboard.spec import MAX_POINTS, PanelSpec, date_bounds
-from kuberai.db.models import records
+
+# The `ledger` view, declared only so queries can reference it. It is not in the
+# shared metadata, so Alembic never tries to create it as a table.
+ledger = Table(
+    "ledger", MetaData(),
+    Column("date", Date), Column("direction", String), Column("amount", Numeric),
+    Column("party", String), Column("category", String), Column("account", String),
+    Column("gst_amount", Numeric), Column("tds_amount", Numeric), Column("is_transfer", Boolean),
+)
 
 FETCH_LIMIT = 500  # groups, not rows
 MEASURES = {
-    "sum_amount": lambda: func.sum(records.c.amount),
+    "sum_amount": lambda: func.sum(ledger.c.amount),
     "count": lambda: func.count(),
-    "sum_gst": lambda: func.sum(records.c.gst_amount),
-    "sum_tds": lambda: func.sum(records.c.tds_amount),
+    "sum_gst": lambda: func.sum(ledger.c.gst_amount),
+    "sum_tds": lambda: func.sum(ledger.c.tds_amount),
 }
 
 
 def build_query(spec: PanelSpec, today: date) -> Select:
     groups = {
-        "month": func.to_char(records.c.date, "YYYY-MM"),
-        "category": records.c.category,
-        "party": records.c.party,
-        "status": records.c.status,
+        "month": func.to_char(ledger.c.date, "YYYY-MM"),
+        "category": ledger.c.category,
+        "party": ledger.c.party,
+        "account": ledger.c.account,
     }
     value = func.coalesce(MEASURES[spec.measure](), 0).label("value")
     label = groups.get(spec.group_by)
     query = select(label.label("label"), value) if label is not None else select(value)
 
     f = spec.filters
-    query = query.where(or_(records.c.status.is_(None), records.c.status != "cancelled"))
-    if f.type:
-        query = query.where(records.c.type.in_(f.type))
-    if f.status:
-        query = query.where(records.c.status.in_(f.status))
-    for column, wanted in ((records.c.party, f.party), (records.c.category, f.category)):
+    query = query.where(ledger.c.is_transfer.is_(False))  # moving money between own accounts isn't spend
+    if f.direction:
+        query = query.where(ledger.c.direction.in_(f.direction))
+    for column, wanted in ((ledger.c.party, f.party), (ledger.c.category, f.category)):
         if wanted:
             query = query.where(func.lower(column).contains(wanted.lower(), autoescape=True))
     start, end = date_bounds(spec, today)
     if start:
-        query = query.where(records.c.date >= start)
+        query = query.where(ledger.c.date >= start)
     if end:
-        query = query.where(records.c.date <= end)
+        query = query.where(ledger.c.date <= end)
 
     if label is None:
         return query

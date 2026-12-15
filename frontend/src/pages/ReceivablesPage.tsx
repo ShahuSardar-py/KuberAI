@@ -114,7 +114,7 @@ function InvoicesPanel({ clients, invoices, onInvoicesChanged, onError }: {
 
   const outstanding = (invoices ?? [])
     .filter((i) => i.status === "due" || i.status === "overdue")
-    .reduce((sum, i) => sum + i.amount, 0);
+    .reduce((sum, i) => sum + i.outstanding, 0);
 
   return (
     <Panel
@@ -205,6 +205,11 @@ function InvoiceRow({ invoice, onChanged, onError }: {
       <td style={{ padding: "8px 0", textAlign: "right", color: "var(--text)" }}>{money(invoice.amount)}</td>
       <td style={{ padding: "8px 12px", color: STATUS_COLOR[invoice.status], fontWeight: 500 }}>
         {cap(invoice.status)}
+        {invoice.paid_amount > 0 && invoice.status !== "paid" && (
+          <div style={{ fontSize: "var(--fs-xs)", color: "var(--text-3)", fontWeight: 400 }}>
+            Part paid · {money(invoice.outstanding)} open
+          </div>
+        )}
       </td>
       <td style={{ padding: "8px 0", textAlign: "right", whiteSpace: "nowrap" }}>
         {!settled && (

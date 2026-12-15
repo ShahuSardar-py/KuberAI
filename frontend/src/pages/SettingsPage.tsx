@@ -60,7 +60,7 @@ function AccountsTab() {
 
       {accounts && accounts.length === 0 && (
         <div style={{ color: "var(--text-3)", fontSize: "var(--fs-sm)" }}>
-          No accounts yet — they're created automatically from ingested records, or add one above.
+          No accounts yet — they're created automatically from uploaded records, or add one above.
         </div>
       )}
 
@@ -137,7 +137,7 @@ function AccountRow({ account, onSaved, onError }: {
           <button onClick={() => setEditing(true)} style={{
             background: "none", border: "none", cursor: "pointer", color: "var(--text)",
             fontFamily: "var(--font-mono)", padding: 0,
-          }} title="Click to correct against a real statement">
+          }} title="Balance before your first record. Click to correct it so the current balance matches your bank.">
             {money(account.opening_balance)}
           </button>
         )}

@@ -12,29 +12,30 @@ from pydantic import BaseModel, Field, field_validator, model_validator
 
 Chart = Literal["bar", "line", "pie", "kpi", "table"]
 Measure = Literal["sum_amount", "count", "sum_gst", "sum_tds"]
-GroupBy = Literal["month", "category", "party", "status", "none"]
+GroupBy = Literal["month", "category", "party", "account", "none"]
 Range = Literal["all", "this_month", "last_month", "this_quarter", "this_year", "this_fy",
                 "last_12_months"]
-RecordType = Literal["invoice", "bill", "expense"]
-Status = Literal["paid", "due", "overdue", "pending"]
+Direction = Literal["credit", "debit"]
 
 PIE_SLICES = 5  # the palette has five series colors; the rest fold into "Other"
 MAX_POINTS = {"bar": 10, "pie": PIE_SLICES, "line": 60, "table": 20, "kpi": 1}
 
 
 class Filters(BaseModel):
-    type: list[RecordType] = []
+    direction: list[Direction] = []  # credit = money in, debit = money out
     party: str | None = None
     category: str | None = None
-    status: list[Status] = []
     date_from: date | None = None
     date_to: date | None = None  # inclusive
 
-    @field_validator("type", "status", mode="before")
+    @field_validator("direction", mode="before")
     @classmethod
     def _as_list(cls, v):
         items = [] if v is None else [v] if isinstance(v, str) else v
-        return [str(x).strip().lower().removesuffix("s") for x in items]
+        words = {"invoice": "credit", "income": "credit", "revenue": "credit", "in": "credit",
+                 "bill": "debit", "expense": "debit", "spend": "debit", "out": "debit"}
+        cleaned = [str(x).strip().lower().removesuffix("s") for x in items]
+        return [words.get(x, x) for x in cleaned]
 
 
 class PanelSpec(BaseModel):
@@ -101,18 +102,16 @@ MEASURE_LABEL = {"sum_amount": "Amount", "count": "Count", "sum_gst": "GST", "su
 def describe(spec: PanelSpec) -> str:
     """Plain-words reading of the spec, so the user can check what was counted."""
     f = spec.filters
-    parts = [MEASURE_LABEL[spec.measure], " + ".join(f"{t}s" for t in f.type) or "all records"]
+    kinds = {"credit": "credits (money in)", "debit": "debits (money out)"}
+    parts = [MEASURE_LABEL[spec.measure], " + ".join(kinds[d] for d in f.direction) or "all records"]
     if spec.group_by != "none":
         parts.append(f"by {spec.group_by}")
     if f.party:
         parts.append(f"party contains '{f.party}'")
     if f.category:
         parts.append(f"category contains '{f.category}'")
-    if f.status:
-        parts.append("status " + "/".join(f.status))
     if f.date_from or f.date_to:
         parts.append(f"{f.date_from or 'start'} to {f.date_to or 'today'}")
     else:
         parts.append(spec.range.replace("_", " ") if spec.range != "all" else "all time")
-    parts.append("excl. cancelled")
     return " · ".join(parts)

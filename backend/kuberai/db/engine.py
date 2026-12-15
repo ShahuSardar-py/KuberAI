@@ -1,8 +1,6 @@
 """Async Postgres engine for KuberAI's own data (the `kuberai` database).
 
-No migration tool yet: `init_models()` creates tables if missing on startup
-(metadata.create_all). Fine for this stage; swap for Alembic once the schema
-needs real migrations instead of additive columns.
+`init_models()` brings the schema up to date on startup (Alembic, see migrate.py).
 """
 
 from __future__ import annotations
@@ -37,9 +35,9 @@ def get_sessionmaker() -> async_sessionmaker:
 
 
 async def init_models() -> None:
-    from kuberai.db.models import metadata
+    from kuberai.db.migrate import upgrade
     from kuberai.ledger.query import ensure_ledger_role
 
     async with get_engine().begin() as conn:
-        await conn.run_sync(metadata.create_all)
+        await conn.run_sync(upgrade)
         await ensure_ledger_role(conn)

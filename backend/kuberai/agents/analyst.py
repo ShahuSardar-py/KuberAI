@@ -27,7 +27,7 @@ logger = logging.getLogger(__name__)
 
 QueryRunner = Callable[[str], Awaitable[QueryResult]]
 HISTORY = 6
-CATEGORY_SQL = "SELECT DISTINCT category FROM records ORDER BY category LIMIT 40"
+CATEGORY_SQL = "SELECT DISTINCT category FROM ledger ORDER BY category LIMIT 40"
 FAILED = "I couldn't query the ledger for that. Try naming the vendor, client, category or dates."
 
 ANSWER_PROMPT = (

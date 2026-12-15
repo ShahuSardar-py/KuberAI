@@ -1,7 +1,6 @@
 """Pydantic shapes for an invoice.
 
-Status vocabulary matches `records.status` exactly (see kuberai.metrics.store
-UNPAID_STATUSES) so a mirrored record needs no translation: due | overdue |
+Status vocabulary (see kuberai.metrics.store UNPAID_STATUSES): due | overdue |
 paid | cancelled. "overdue" is never set by the client — it's derived from
 due_date vs today, both at creation and on every list (see
 invoices.service.refresh_overdue).
@@ -34,6 +33,9 @@ class Invoice(BaseModel):
     account: str | None
     notes: str | None
     created_at: datetime
+    paid_amount: float  # linked payments
+    outstanding: float
+    linkable: float  # how much more money can be linked
 
 
 class InvoiceIn(BaseModel):

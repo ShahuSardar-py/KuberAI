@@ -8,7 +8,7 @@ from sqlalchemy import select
 from sqlalchemy.dialects.postgresql import insert as pg_insert
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from kuberai.db.models import dashboard_widgets, records
+from kuberai.db.models import categories, dashboard_widgets, transactions
 
 DEFAULT_TENANT = "default"
 DEFAULT_WORKSPACE = "default"
@@ -87,13 +87,14 @@ async def fetch_widget(session: AsyncSession, widget_id: str) -> dict | None:
 
 
 async def fetch_known_categories(session: AsyncSession) -> list[str]:
-    """Distinct spend categories ever seen (bills/expenses) — the pool a
-    manual 'ADD PANEL <text>' command or the 'Suggest panels' button matches
+    """Distinct spend categories ever seen (debits) — the pool a manual
+    'ADD PANEL <text>' command or the 'Suggest panels' button matches
     against or picks from."""
     rows = (
         await session.execute(
-            select(records.c.category)
-            .where(records.c.type.in_(("bill", "expense")))
+            select(categories.c.name)
+            .join(transactions, transactions.c.category_id == categories.c.id)
+            .where(transactions.c.amount < 0)
             .distinct()
         )
     ).scalars().all()

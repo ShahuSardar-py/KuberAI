@@ -12,7 +12,7 @@ import io
 
 from fastapi import APIRouter, HTTPException, UploadFile
 from fastapi.responses import StreamingResponse
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 
 from kuberai.ingestion.mapping import Mapping, suggest_mapping
 from kuberai.ingestion.parser import ParseError, parse_upload
@@ -30,7 +30,7 @@ def schema() -> list[dict]:
     return [
         {
             "name": f.name, "label": f.label, "required": f.required, "kind": f.kind,
-            "enum_values": list(f.enum_values),
+            "enum_values": list(f.enum_values), "in_template": f.in_template,
         }
         for f in FIELDS
     ]
@@ -93,6 +93,7 @@ class TransformedRow(BaseModel):
     ok: bool
     data: dict | None
     errors: dict[str, str]
+    raw: dict[str, str]  # the uploaded row as received; sent back on commit
 
 
 class TransformResponse(BaseModel):
@@ -105,7 +106,7 @@ class TransformResponse(BaseModel):
 def transform(req: TransformRequest) -> TransformResponse:
     overrides = {int(k): v for k, v in req.overrides.items()}
     results = transform_rows(req.rows, req.mapping, overrides)
-    out = [TransformedRow(index=r.index, ok=r.ok, data=r.data, errors=r.errors) for r in results]
+    out = [TransformedRow(index=r.index, ok=r.ok, data=r.data, errors=r.errors, raw=r.raw) for r in results]
     return TransformResponse(
         rows=out,
         valid_count=sum(1 for r in out if r.ok),
@@ -131,17 +132,30 @@ def reformat(req: TransformRequest) -> StreamingResponse:
     )
 
 
+class CommitRow(BaseModel):
+    data: dict  # validated `data` from /transform
+    raw: dict[str, str]
+
+
 class CommitRequest(BaseModel):
-    rows: list[dict]  # validated `data` dicts from /transform, ok rows only
+    rows: list[CommitRow] = Field(max_length=5000)  # ok rows only
+    default_account: str = ""  # for rows with no account of their own
+    filename: str | None = None
 
 
 class CommitResponse(BaseModel):
-    ingested: int
+    ingested: int  # new + merged
+    added: int
+    merged: int  # confirmed a hand-typed entry instead of adding a second one
+    duplicates: int  # already imported earlier
 
 
 @router.post("/commit", response_model=CommitResponse)
 async def commit(req: CommitRequest) -> CommitResponse:
     if not req.rows:
         raise HTTPException(status_code=400, detail="No rows to ingest.")
-    n = await commit_rows(req.rows)
-    return CommitResponse(ingested=n)
+    result = await commit_rows([(r.data, r.raw) for r in req.rows], req.default_account, req.filename)
+    return CommitResponse(
+        ingested=result.added + result.merged, added=result.added, merged=result.merged,
+        duplicates=result.duplicates,
+    )

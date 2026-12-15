@@ -24,12 +24,12 @@ def _norm(s: str) -> str:
     return re.sub(r"[^a-z0-9]+", " ", s.lower()).strip()
 
 
-def heuristic_mapping(headers: list[str]) -> Mapping:
+def heuristic_mapping(headers: list[str], fields=FIELDS) -> Mapping:
     norm_headers = {h: _norm(h) for h in headers}
     mapping: Mapping = {}
     used: set[str] = set()
 
-    for f in FIELDS:
+    for f in fields:
         alias_norms = {_norm(a) for a in (*f.aliases, f.name, f.label)}
         # exact match first
         hit = next((h for h, n in norm_headers.items() if h not in used and n in alias_norms), None)
@@ -49,9 +49,11 @@ def heuristic_mapping(headers: list[str]) -> Mapping:
     return mapping
 
 
-async def suggest_mapping(headers: list[str], use_llm_fallback: bool = True) -> Mapping:
-    mapping = heuristic_mapping(headers)
-    unmapped_fields = [f for f in FIELDS if f.name not in mapping]
+async def suggest_mapping(
+    headers: list[str], use_llm_fallback: bool = True, fields=FIELDS
+) -> Mapping:
+    mapping = heuristic_mapping(headers, fields)
+    unmapped_fields = [f for f in fields if f.name not in mapping]
     unmapped_headers = [h for h in headers if h not in mapping.values()]
     if use_llm_fallback and unmapped_fields and unmapped_headers:
         try:

@@ -7,7 +7,7 @@ from typing import Literal
 
 from pydantic import BaseModel
 
-SCRIPT_VERSION = "1"  # bump whenever a compute function's logic changes meaningfully
+SCRIPT_VERSION = "2"  # bump whenever a compute function's logic changes meaningfully
 
 
 class MetricResult(BaseModel):
@@ -21,14 +21,13 @@ class MetricResult(BaseModel):
 # --- kpis --------------------------------------------------------------------
 
 class KpiSet(BaseModel):
-    cash_position: float  # net cumulative paid inflow - paid outflow (see docstring on compute_kpis)
-    burn_this_month: float  # paid outflow - paid inflow, current calendar month
+    cash_position: float  # sum of account balances: opening balance + credits - debits
+    burn_this_month: float  # debits - credits, current calendar month
     burn_last_month: float
     runway_months: float | None  # cash_position / burn_this_month; null if not burning
-    revenue_this_month: float  # invoice amount (any status) dated this month
+    revenue_this_month: float  # money received (credits) this month
     revenue_last_month: float
-    receivables_outstanding: float  # unpaid invoice amount
-    payables_outstanding: float  # unpaid bill/expense amount
+    receivables_outstanding: float  # what unpaid invoices still owe
 
 
 # --- cashflow trend ------------------------------------------------------------
@@ -49,7 +48,7 @@ class SpendCategory(BaseModel):
     name: str
     amount: float
     share_pct: float
-    is_new: bool  # didn't appear as a bill/expense category in the prior period
+    is_new: bool  # had no debits in the prior period
 
 
 class SpendByCategory(BaseModel):

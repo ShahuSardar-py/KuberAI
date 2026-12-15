@@ -16,7 +16,7 @@ from kuberai.api.routes import (
     invoices,
     llm,
     metrics,
-    records,
+    transactions,
 )
 from kuberai.config import get_settings
 from kuberai.db.engine import init_models
@@ -41,12 +41,12 @@ def create_app() -> FastAPI:
     app.include_router(llm.router)
     app.include_router(chat.router)
     app.include_router(ingestion.router)
-    app.include_router(records.router)
     app.include_router(metrics.router)
     app.include_router(accounts.router)
     app.include_router(clients.router)
     app.include_router(invoices.router)
     app.include_router(dashboard.router)
+    app.include_router(transactions.router)
     return app
 
 

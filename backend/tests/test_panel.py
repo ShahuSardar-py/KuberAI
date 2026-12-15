@@ -8,12 +8,12 @@ from kuberai.dashboard.panel_data import build_query, shape
 from kuberai.dashboard.spec import PanelSpec, date_bounds, describe, panel_id
 
 PIE = ('{"title": "Revenue by client", "chart": "pie", "group_by": "client", '
-       '"filters": {"type": ["invoices"]}}')
+       '"filters": {"direction": ["invoices"]}}')
 
 
 def test_spec_normalizes_and_fits_chart_to_grouping():
     spec = PanelSpec.model_validate_json(PIE)
-    assert (spec.group_by, spec.filters.type) == ("party", ["invoice"])
+    assert (spec.group_by, spec.filters.direction) == ("party", ["credit"])
     assert PanelSpec(title="t", chart="pie").chart == "kpi"
     assert PanelSpec(title="t", chart="line", group_by="party").chart == "bar"
 
@@ -33,7 +33,7 @@ def test_date_bounds():
 
 
 def test_query_binds_user_text_as_parameters():
-    spec = PanelSpec(title="t", group_by="month", filters={"party": "x'; DROP TABLE records;--"})
+    spec = PanelSpec(title="t", group_by="month", filters={"party": "x'; DROP TABLE ledger;--"})
     compiled = build_query(spec, date(2026, 12, 14)).compile(dialect=postgresql.asyncpg.dialect())
     assert "DROP TABLE" not in str(compiled)
 
@@ -47,7 +47,7 @@ def test_pie_folds_the_tail_into_other():
 
 def test_describe_states_what_was_counted():
     text = describe(PanelSpec.model_validate_json(PIE))
-    assert text == "Amount · invoices · by party · all time · excl. cancelled"
+    assert text == "Amount · credits (money in) · by party · all time"
 
 
 async def test_agent_makes_a_spec(scripted):
@@ -66,3 +66,9 @@ async def test_agent_reports_unsupported(scripted):
     llms = scripted(fast=[], analyst=['{"unsupported": "profit is not tracked"}'])
     with pytest.raises(PanelError, match="profit is not tracked"):
         await make_spec("profit by client", llm_factory=llms)
+
+
+def test_account_grouping_and_direction_words():
+    spec = PanelSpec.model_validate({"title": "t", "group_by": "account", "filters": {"direction": ["expense"]}})
+    assert spec.filters.direction == ["debit"]
+    assert "account" in str(build_query(spec, date(2026, 12, 14)))

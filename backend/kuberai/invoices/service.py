@@ -1,6 +1,6 @@
-"""Create/transition invoices, mirroring each into `records` (type="invoice")
-so the metric store treats it exactly like an ingested row — same receivables
-aging, revenue and (once paid) cash-position math, no separate code path."""
+"""Create/transition invoices. An invoice is a document (what was billed); the
+money received against it is a credit in the records list, linked by an
+allocation, and the invoice's paid status follows from those links."""
 
 from __future__ import annotations
 
@@ -10,10 +10,14 @@ from decimal import Decimal
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from kuberai.accounts import queries as account_queries
+from kuberai.accounts.schema import UNASSIGNED
 from kuberai.clients import queries as client_queries
-from kuberai.db.models import records
 from kuberai.invoices import queries
 from kuberai.invoices.schema import Invoice, InvoiceIn
+from kuberai.transactions import service as transaction_service
+from kuberai.transactions.schema import ManualTransactionIn
+from kuberai.transactions.settlement import linkable, outstanding
 
 
 def _derived_status(due_date: str, as_of: date) -> str:
@@ -30,7 +34,9 @@ def _row_from(data: dict) -> Invoice:
         invoice_number=data["invoice_number"], issue_date=data["issue_date"], due_date=data["due_date"],
         category=data["category"], amount=data["amount"], gst_amount=data["gst_amount"],
         tds_amount=data["tds_amount"], currency=data["currency"], status=data["status"],
-        paid_date=data["paid_date"], account=data["account"], notes=data["notes"], created_at=data["created_at"],
+        paid_date=data["paid_date"], account=data["account"], notes=data["notes"], created_at=data["created_at"], paid_amount=data["paid_amount"],
+        outstanding=outstanding(data["status"], data["amount"], data["tds_amount"], data["paid_amount"]),
+        linkable=linkable(data["status"], data["amount"], data["tds_amount"], data["paid_amount"]),
     )
 
 
@@ -47,24 +53,11 @@ async def create_invoice(session: AsyncSession, body: InvoiceIn) -> str:
     number = body.invoice_number or await queries.next_invoice_number(session)
     status = _derived_status(body.due_date.isoformat(), date.today())
 
-    record_id = (
-        await session.execute(
-            records.insert()
-            .values(
-                date=body.issue_date, type="invoice", party=client["name"], category=body.category,
-                amount=_dec(body.amount), gst_amount=_dec(body.gst_amount), tds_amount=_dec(body.tds_amount),
-                currency=body.currency, status=status, due_date=body.due_date,
-                reference=number, notes=body.notes, source="invoice",
-            )
-            .returning(records.c.id)
-        )
-    ).scalar_one()
-
     try:
         invoice_id = await queries.insert_invoice(
             session,
             {
-                "client_id": body.client_id, "record_id": record_id, "invoice_number": number,
+                "client_id": body.client_id, "invoice_number": number,
                 "issue_date": body.issue_date, "due_date": body.due_date, "category": body.category,
                 "amount": _dec(body.amount), "gst_amount": _dec(body.gst_amount), "tds_amount": _dec(body.tds_amount),
                 "currency": body.currency, "status": status, "notes": body.notes,
@@ -76,23 +69,41 @@ async def create_invoice(session: AsyncSession, body: InvoiceIn) -> str:
     return invoice_id
 
 
+async def _receiving_account(session: AsyncSession, chosen: str | None) -> str:
+    if chosen and chosen.strip():
+        return chosen.strip()
+    names = [a["name"] for a in await account_queries.fetch_accounts(session)]
+    return names[0] if len(names) == 1 else UNASSIGNED
+
+
 async def set_status(
     session: AsyncSession, invoice_id: str, status: str, paid_date: date | None, account: str | None
 ) -> None:
     invoice = await queries.fetch_invoice(session, invoice_id)
     if invoice is None:
         raise ValueError("Invoice not found")
+    if status != "paid" and invoice["paid_amount"]:
+        raise ValueError("This invoice has linked payments. Delete those transactions first.")
+
+    if status == "paid":
+        # Paying records the money: a credit for what is still open, linked to this invoice.
+        if invoice["status"] == "paid":
+            return
+        room = linkable(invoice["status"], invoice["amount"], invoice["tds_amount"], invoice["paid_amount"])
+        if room <= 0:
+            raise ValueError("Nothing left to pay on this invoice")
+        await transaction_service.add_manual(session, ManualTransactionIn(
+            date=paid_date or date.today(), direction="credit", amount=room,
+            account=await _receiving_account(session, account), party=invoice["client_name"],
+            category=invoice["category"], reference=invoice["invoice_number"],
+            description=f"Payment for {invoice['invoice_number']}", invoice_id=invoice_id,
+        ))
+        return
 
     values: dict = {"status": status, "paid_date": None, "account": None}
-    if status == "paid":
-        values["paid_date"] = paid_date or date.today()
-        values["account"] = account
-    elif status == "due":
+    if status == "due":
         values["status"] = _derived_status(invoice["due_date"], date.today())
-
     await queries.update_invoice(session, invoice_id, **values)
-    if invoice["record_id"] is not None:
-        await session.execute(records.update().where(records.c.id == invoice["record_id"]).values(**values))
 
 
 async def refresh_overdue(session: AsyncSession) -> None:
@@ -103,7 +114,3 @@ async def refresh_overdue(session: AsyncSession) -> None:
     for r in await queries.fetch_invoices(session):
         if r["status"] == "due" and date.fromisoformat(r["due_date"]) < today:
             await queries.update_invoice(session, r["id"], status="overdue")
-            if r["record_id"] is not None:
-                await session.execute(
-                    records.update().where(records.c.id == r["record_id"]).values(status="overdue")
-                )

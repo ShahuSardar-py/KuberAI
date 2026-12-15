@@ -8,26 +8,24 @@ import io
 from openpyxl import Workbook
 from openpyxl.styles import Font
 
-from kuberai.ingestion.schema import FIELDS
+from kuberai.ingestion.schema import TEMPLATE_FIELDS
 
 EXAMPLES = [
     {
-        "date": "2026-12-01", "type": "invoice", "party": "Acme Retail", "category": "Consulting",
-        "amount": "118000", "gst_amount": "18000", "tds_amount": "0", "currency": "INR",
-        "status": "due", "due_date": "2026-12-20", "paid_date": "", "account": "HDFC Current",
-        "reference": "INV-1042", "notes": "",
+        "date": "2026-12-01", "direction": "credit", "amount": "118000", "party": "Acme Retail",
+        "category": "Consulting", "account": "HDFC Current", "reference": "INV-1042",
+        "notes": "Invoice payment", "gst_amount": "18000", "tds_amount": "0", "currency": "INR",
     },
     {
-        "date": "2026-12-03", "type": "bill", "party": "AWS", "category": "Cloud",
-        "amount": "65000", "gst_amount": "9915", "tds_amount": "0", "currency": "INR",
-        "status": "paid", "due_date": "", "paid_date": "2026-12-03", "account": "HDFC Current",
-        "reference": "BILL-7781", "notes": "",
+        "date": "2026-12-03", "direction": "debit", "amount": "65000", "party": "AWS",
+        "category": "Cloud", "account": "HDFC Current", "reference": "BILL-7781",
+        "notes": "Monthly hosting", "gst_amount": "9915", "tds_amount": "0", "currency": "INR",
     },
 ]
 
 
 def header_row() -> list[str]:
-    return [f.name for f in FIELDS]
+    return [f.name for f in TEMPLATE_FIELDS]
 
 
 def generate_csv() -> bytes:

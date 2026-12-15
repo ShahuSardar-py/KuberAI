@@ -1,9 +1,8 @@
-Txn Date,Record Type,Customer/Vendor,Spend Category,Invoice Amount,GST,TDS Deducted,Ccy,Payment Status,Payment Due,Date Paid,Bank Account,Invoice No,Remarks
-01/12/2026,Invoice,Acme Retail,Consulting,"1,18,000",18000,0,INR,Paid,15/12/2026,10/12/2026,HDFC Current,INV-1044,December retainer
-03/12/2026,Bill,AWS,Cloud,65000,9915,0,INR,Paid,,03/12/2026,HDFC Current,BILL-7785,EC2 + S3 + RDS
-05/12/2026,Bill,Vercel,Hosting,9200,1403,0,INR,Due,20/12/2026,,HDFC Current,BILL-7786,New category this month
-07/12/2026,Invoice,Globex Corp,Consulting,"2,36,000",36000,2360,INR,Due,21/12/2026,,HDFC Current,INV-1045,TDS 1% deducted
-10/12/2026,Expense,WeWork,Rent,45000,0,0,INR,Paid,,10/12/2026,HDFC Current,,Office desk rent
-12/12/2026,Bill,Figma,SaaS tools,not-a-number,1098,0,INR,Paid,,12/12/2026,HDFC Current,BILL-7787,Bad amount - test row
-,Invoice,Hedge Co,Consulting,165000,25169,0,INR,Overdue,30/11/2026,,HDFC Current,INV-1033,Missing date - test row
-18/12/2026,Bill,GitHub,SaaS tools,3800,580,0,INR,Paid,,18/12/2026,HDFC Current,BILL-7788,Org seats
+Txn Date,Narration,Chq/Ref No,Withdrawal Amt,Deposit Amt,Closing Balance
+01/11/2026,NEFT CR Acme Retail,N301,,"1,18,000.00","6,18,000.00"
+03/11/2026,AWS India,UPI3321,65000,,"5,53,000.00"
+05/11/2026,Vercel Inc,CARD9912,8500,,"5,44,500.00"
+10/11/2026,Salary run November,NEFT88,"1,20,000.00",,"4,24,500.00"
+01/12/2026,NEFT CR Acme Retail,N402,,"1,18,000.00","5,42,500.00"
+03/12/2026,AWS India,UPI4410,65000,,"4,77,500.00"
+05/12/2026,Swiggy office lunch,UPI5521,1850,,"4,75,650.00"

@@ -12,7 +12,7 @@ import {
   getDashboardMetrics, getDashboardWidgets, suggestDashboardWidget,
   type DashboardMetrics, type DashboardWidget,
 } from "../lib/api";
-import { money, moneyCompact, pct } from "../lib/format";
+import { money, pct } from "../lib/format";
 
 function buildKpis(k: DashboardMetrics["kpis"]): Kpi[] {
   const burnDeltaPct = k.burn_last_month !== 0
@@ -33,12 +33,12 @@ function buildKpis(k: DashboardMetrics["kpis"]): Kpi[] {
     {
       label: "Runway",
       value: k.runway_months != null ? `${k.runway_months} months` : "Not burning",
-      sub: k.runway_months != null ? "at this month's burn rate" : "inflow exceeded outflow this month",
+      sub: k.runway_months != null ? "at this month's burn rate" : "money in exceeded money out this month",
       tone: k.runway_months == null ? "pos" : undefined,
     },
     {
       label: "Receivables outstanding", value: money(k.receivables_outstanding),
-      sub: `${moneyCompact(k.payables_outstanding)} payables due`,
+      sub: "unpaid invoices",
     },
   ];
 }

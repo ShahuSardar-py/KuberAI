@@ -19,6 +19,7 @@ dependencies = [
     "python-multipart>=0.0.9",
     "python-dateutil>=2.9",
     "sqlglot>=25",
+    "alembic>=1.13",
 ]
 
 [dependency-groups]

@@ -6,7 +6,7 @@ import sqlglot
 from sqlglot import exp
 from sqlglot.errors import SqlglotError
 
-ALLOWED_TABLES = {"records"}
+ALLOWED_TABLES = {"ledger"}
 # Functions sqlglot has no typed node for. Anything else unknown is rejected.
 ALLOWED_UNKNOWN_FUNCTIONS = {"to_char", "date_part", "age", "make_date", "btrim"}
 FORBIDDEN = (exp.Insert, exp.Update, exp.Delete, exp.Merge, exp.Create, exp.Drop, exp.Alter,

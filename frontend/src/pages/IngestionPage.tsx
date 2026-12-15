@@ -2,12 +2,13 @@ import { useEffect, useMemo, useState } from "react";
 import {
   commitRows, downloadReformatted, downloadTemplate, getIngestionSchema,
   transformRows, uploadFile, type FieldSpec, type Overrides, type RowMapping,
-  type TransformResponse, type UploadResponse,
+  type CommitResult, type TransformResponse, type UploadResponse,
 } from "../lib/api";
 import Panel from "../components/Panel";
 
 type Step = "upload" | "map" | "preview" | "done";
-const PREVIEW_FIELDS = ["date", "type", "party", "category", "amount", "status"] as const;
+
+const PREVIEW_FIELDS = ["date", "direction", "party", "category", "amount", "account"] as const;
 
 export default function IngestionPage() {
   const [step, setStep] = useState<Step>("upload");
@@ -19,7 +20,9 @@ export default function IngestionPage() {
   const [busy, setBusy] = useState(false);
   const [revalidating, setRevalidating] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const [ingestedCount, setIngestedCount] = useState(0);
+  const [outcome, setOutcome] = useState<CommitResult | null>(null);
+  const [defaultAccount, setDefaultAccount] = useState("");
+  const [filename, setFilename] = useState<string | null>(null);
   const [dragOver, setDragOver] = useState(false);
 
   useEffect(() => { getIngestionSchema().then(setSchema).catch(() => {}); }, []);
@@ -29,6 +32,7 @@ export default function IngestionPage() {
     setBusy(true);
     try {
       const res = await uploadFile(file);
+      setFilename(file.name);
       setUpload(res);
       setMapping(res.suggested_mapping);
       setStep("map");
@@ -73,12 +77,12 @@ export default function IngestionPage() {
 
   async function ingest() {
     if (!result) return;
-    const validRows = result.rows.filter((r) => r.ok).map((r) => r.data!);
+    const validRows = result.rows.filter((r) => r.ok).map((r) => ({ data: r.data!, raw: r.raw }));
     setBusy(true);
     setError(null);
     try {
-      const res = await commitRows(validRows);
-      setIngestedCount(res.ingested);
+      const res = await commitRows(validRows, defaultAccount.trim(), filename);
+      setOutcome(res);
       setStep("done");
     } catch (e) {
       setError(String(e));
@@ -89,13 +93,15 @@ export default function IngestionPage() {
 
   function reset() {
     setStep("upload"); setUpload(null); setMapping({}); setResult(null); setOverrides({});
-    setError(null); setIngestedCount(0);
+    setError(null); setOutcome(null);
   }
 
-  const requiredUnmapped = useMemo(
-    () => schema.filter((f) => f.required && !mapping[f.name]),
-    [schema, mapping],
-  );
+  const requiredUnmapped = useMemo(() => {
+    const missing = schema.filter((f) => f.required && !mapping[f.name]).map((f) => f.label);
+    // The amount can come from one column, or from separate debit and credit columns.
+    if (!mapping.amount && !mapping.debit && !mapping.credit) missing.push("Amount (or Debit / Credit)");
+    return missing;
+  }, [schema, mapping]);
 
   return (
     <div style={{ maxWidth: 1100, margin: "0 auto", display: "flex", flexDirection: "column", gap: 20 }}>
@@ -138,7 +144,7 @@ export default function IngestionPage() {
                 {busy ? "Reading file…" : "Drop a CSV or XLSX here, or click to choose"}
               </span>
               <span style={{ fontSize: "var(--fs-sm)", color: "var(--text-3)" }}>
-                Any export works — bank statements, invoicing tools, spreadsheets. We'll map the columns next.
+                Your KuberAI-format records, or any bank export or spreadsheet. We'll map the columns next.
               </span>
               <input type="file" accept=".csv,.xlsx" style={{ display: "none" }}
                 onChange={(e) => e.target.files?.[0] && handleFile(e.target.files[0])} />
@@ -153,6 +159,10 @@ export default function IngestionPage() {
             <p style={{ color: "var(--text-2)", fontSize: "var(--fs-sm)", marginBottom: 8 }}>
               {upload.row_count} row{upload.row_count === 1 ? "" : "s"} found.
               We matched what we could automatically — check and fix the rest.
+            </p>
+            <p style={{ color: "var(--text-3)", fontSize: "var(--fs-xs)", marginBottom: 8 }}>
+              Every row is money in (credit) or out (debit). Give us a credit/debit column with the amount,
+              or separate debit and credit columns, or one signed amount (negative = debit).
             </p>
             <table style={{ width: "100%", borderCollapse: "collapse", fontSize: "var(--fs-sm)" }}>
               <thead>
@@ -190,6 +200,14 @@ export default function IngestionPage() {
               </tbody>
             </table>
           </div>
+          <label style={{ display: "flex", flexDirection: "column", gap: 4, marginTop: 14, maxWidth: 320,
+            fontSize: "var(--fs-xs)", color: "var(--text-3)" }}>
+            Account for rows that don't have one
+            <input value={defaultAccount} onChange={(e) => setDefaultAccount(e.target.value)}
+              placeholder="e.g. HDFC Current (blank = Unassigned)"
+              style={{ height: 32, padding: "0 8px", borderRadius: "var(--radius-sm)",
+                border: "1px solid var(--border-strong)", background: "var(--surface)", color: "var(--text)" }} />
+          </label>
           <div style={{ display: "flex", gap: 10, marginTop: 18 }}>
             <button onClick={runTransform} disabled={requiredUnmapped.length > 0 || busy} style={btnPrimary}>
               {busy ? "Validating…" : "Continue to preview"}
@@ -201,7 +219,7 @@ export default function IngestionPage() {
           </div>
           {requiredUnmapped.length > 0 && (
             <p style={{ fontSize: "var(--fs-xs)", color: "var(--neg)", marginTop: 8 }}>
-              Map all required fields first: {requiredUnmapped.map((f) => f.label).join(", ")}
+              Map these first: {requiredUnmapped.join(", ")}
             </p>
           )}
         </Panel>
@@ -249,7 +267,7 @@ export default function IngestionPage() {
           </div>
           <div style={{ display: "flex", alignItems: "center", gap: 10, marginTop: 16 }}>
             <button onClick={ingest} disabled={result.valid_count === 0 || busy} style={btnPrimary}>
-              {busy ? "Ingesting…" : `Ingest ${result.valid_count} valid row${result.valid_count === 1 ? "" : "s"}`}
+              {busy ? "Importing…" : `Import ${result.valid_count} valid row${result.valid_count === 1 ? "" : "s"}`}
             </button>
             <button onClick={() => setStep("map")} style={btnGhost}>← Back to mapping</button>
             <button onClick={reset} style={btnGhost}>Start over</button>
@@ -267,10 +285,12 @@ export default function IngestionPage() {
         <Panel title="Done">
           <div style={{ display: "flex", flexDirection: "column", gap: 10, alignItems: "flex-start" }}>
             <div style={{ fontSize: "var(--fs-xl)", fontWeight: 600, color: "var(--accent)" }}>
-              ✓ {ingestedCount} record{ingestedCount === 1 ? "" : "s"} ingested
+              ✓ {outcome?.added ?? 0} record{outcome?.added === 1 ? "" : "s"} added
             </div>
             <p style={{ color: "var(--text-2)", fontSize: "var(--fs-sm)" }}>
-              They're now in KuberAI's ledger. Check the Records tab to see them.
+              {outcome && outcome.merged > 0 && `${outcome.merged} matched a record you'd typed by hand and confirmed it. `}
+              {outcome && outcome.duplicates > 0 && `${outcome.duplicates} were already imported and skipped. `}
+              Balances and the dashboard are updated. Check the Records tab to see them.
             </p>
             <button onClick={reset} style={btnPrimary}>Ingest another file</button>
           </div>

@@ -1,6 +1,6 @@
 """The cache in front of store.py, backed by `metric_snapshots`.
 
-Freshness is decided without touching the `records` table at all — that's the
+Freshness is decided without touching the records at all — that's the
 point of caching:
 
     1. no snapshot row                  -> stale, compute
@@ -54,13 +54,16 @@ async def _fetch_rows_for(session: AsyncSession, metric_key: str, period: str) -
         end_exclusive = f"{end_year + 1}-01-01" if end_month == 12 else f"{end_year}-{end_month + 1:02d}-01"
         return await queries.fetch_rows_in_range(session, start, end_exclusive)
     if metric_key == "receivables_aging":
-        return await queries.fetch_all_rows(session)
+        return await queries.fetch_invoice_rows(session)
     raise ValueError(f"unknown metric_key: {metric_key}")
 
 
-def _compute(metric_key: str, rows: list[dict], period: str, cash_position: float = 0.0):
+def _compute(
+    metric_key: str, rows: list[dict], period: str, cash_position: float = 0.0,
+    invoice_rows: list[dict] | None = None,
+):
     if metric_key == "kpis":
-        return store.compute_kpis(rows, period, cash_position)
+        return store.compute_kpis(rows, invoice_rows or [], period, cash_position)
     if metric_key == "cashflow_trend":
         return store.compute_cashflow_trend(rows, period)
     if metric_key == "spend_by_category":
@@ -76,7 +79,8 @@ async def _recompute_and_save(
 ) -> tuple[dict, datetime]:
     rows = await _fetch_rows_for(session, metric_key, period)
     cash_position = await total_balance(session) if metric_key == "kpis" else 0.0
-    result = _compute(metric_key, rows, period, cash_position)
+    invoice_rows = await queries.fetch_invoice_rows(session) if metric_key == "kpis" else None
+    result = _compute(metric_key, rows, period, cash_position, invoice_rows)
     computed_at = datetime.now(UTC)
 
     stmt = pg_insert(metric_snapshots).values(
@@ -100,7 +104,7 @@ async def _recompute_and_save(
     if result.record_ids:
         await session.execute(
             metric_snapshot_sources.insert(),
-            [{"snapshot_id": snapshot_id, "record_id": rid} for rid in set(result.record_ids)],
+            [{"snapshot_id": snapshot_id, "transaction_id": rid} for rid in set(result.record_ids)],
         )
     return result.value, computed_at
 

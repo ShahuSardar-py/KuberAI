@@ -1,5 +1,4 @@
-"""Invoices: always created against an existing client, mirrored into
-`records` so the metric store picks them up like any ingested row."""
+"""Invoices: always created against an existing client."""
 
 from __future__ import annotations
 

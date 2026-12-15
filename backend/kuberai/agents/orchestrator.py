@@ -45,13 +45,12 @@ def format_metrics(m: DashboardMetrics) -> str:
     lines = [
         f"FINANCIAL DATA (as of {m.computed_at:%d %b %Y %H:%M} UTC)",
         f"Cash position: {_inr(k.cash_position)}",
-        f"Net burn this month (paid out minus paid in; negative means net cash gain): {_inr(k.burn_this_month)}",
+        f"Net burn this month (money out minus money in; negative means net cash gain): {_inr(k.burn_this_month)}",
         f"Net burn last month: {_inr(k.burn_last_month)}",
         f"Runway: {runway}",
-        f"Revenue invoiced this month: {_inr(k.revenue_this_month)}",
-        f"Revenue invoiced last month: {_inr(k.revenue_last_month)}",
+        f"Money received this month: {_inr(k.revenue_this_month)}",
+        f"Money received last month: {_inr(k.revenue_last_month)}",
         f"Receivables outstanding (clients owe us): {_inr(k.receivables_outstanding)}",
-        f"Payables outstanding (we owe): {_inr(k.payables_outstanding)}",
         "",
         "Monthly cashflow (months with activity):",
     ]

@@ -1,4 +1,4 @@
-"""DB fetch/upsert for the `accounts` table and the paid records that feed it."""
+"""DB fetch/upsert for the `accounts` table and the records that feed it."""
 
 from __future__ import annotations
 
@@ -6,11 +6,11 @@ from datetime import date as date_type
 from decimal import Decimal
 from typing import Any
 
-from sqlalchemy import select
+from sqlalchemy import func, select
 from sqlalchemy.dialects.postgresql import insert as pg_insert
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from kuberai.db.models import accounts, records
+from kuberai.db.models import accounts, transactions
 
 DEFAULT_TENANT = "default"
 DEFAULT_WORKSPACE = "default"
@@ -40,9 +40,14 @@ async def fetch_accounts(
     return [_to_plain(r) for r in rows]
 
 
-async def fetch_paid_rows(session: AsyncSession) -> list[dict]:
-    rows = (await session.execute(select(records).where(records.c.status == "paid"))).mappings().all()
-    return [_to_plain(r) for r in rows]
+async def fetch_movement(session: AsyncSession) -> dict[str, float]:
+    """Credits minus debits per account name, over every record."""
+    rows = (await session.execute(
+        select(accounts.c.name, func.sum(transactions.c.amount))
+        .join(transactions, transactions.c.account_id == accounts.c.id)
+        .group_by(accounts.c.name)
+    )).all()
+    return {name: float(total) for name, total in rows}
 
 
 async def ensure_accounts(

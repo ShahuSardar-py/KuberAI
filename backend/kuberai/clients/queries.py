@@ -28,6 +28,7 @@ async def fetch_clients(
         await session.execute(
             select(clients)
             .where(clients.c.tenant_id == tenant_id, clients.c.workspace_id == workspace_id)
+            .where(clients.c.kind != "vendor")  # vendors share the table, not the client list
             .order_by(clients.c.name)
         )
     ).mappings().all()

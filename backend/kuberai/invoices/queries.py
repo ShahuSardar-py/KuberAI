@@ -11,7 +11,7 @@ from typing import Any
 from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from kuberai.db.models import clients, invoices
+from kuberai.db.models import allocations, clients, invoices
 
 DEFAULT_TENANT = "default"
 DEFAULT_WORKSPACE = "default"
@@ -31,7 +31,14 @@ def _to_plain(row: Any) -> dict:
 
 
 def _select_with_client_name():
-    return select(invoices, clients.c.name.label("client_name")).join(clients, clients.c.id == invoices.c.client_id)
+    paid = (
+        select(func.coalesce(func.sum(allocations.c.amount), 0))
+        .where(allocations.c.invoice_id == invoices.c.id)
+        .scalar_subquery()
+    )
+    return select(invoices, clients.c.name.label("client_name"), paid.label("paid_amount")).join(
+        clients, clients.c.id == invoices.c.client_id
+    )
 
 
 async def fetch_invoices(

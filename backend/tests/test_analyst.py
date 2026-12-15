@@ -9,28 +9,28 @@ from kuberai.ledger.query import QueryResult
 
 
 @pytest.mark.parametrize("sql", [
-    "SELECT SUM(amount) FROM records WHERE party ILIKE '%aws%' AND date >= '2026-10-01';",
-    ("WITH m AS (SELECT date_trunc('month', date) AS mon, amount FROM records) "
+    "SELECT SUM(amount) FROM ledger WHERE party ILIKE '%aws%' AND date >= '2026-10-01';",
+    ("WITH m AS (SELECT date_trunc('month', date) AS mon, amount FROM ledger) "
      "SELECT mon, SUM(amount) FROM m GROUP BY mon ORDER BY mon"),
-    "SELECT to_char(date, 'YYYY-MM'), COUNT(*) FROM records GROUP BY 1",
+    "SELECT to_char(date, 'YYYY-MM'), COUNT(*) FROM ledger GROUP BY 1",
 ])
 def test_guard_allows_reads(sql):
     assert validate_sql(sql)
 
 
 @pytest.mark.parametrize("sql", [
-    "DELETE FROM records",
-    "UPDATE records SET amount = 0",
-    "DROP TABLE records",
-    "SELECT 1; DROP TABLE records",
+    "DELETE FROM ledger",
+    "UPDATE ledger SET amount = 0",
+    "DROP TABLE ledger",
+    "SELECT 1; DROP TABLE ledger",
     "SELECT * FROM accounts",
     "SELECT * FROM pg_catalog.pg_roles",
-    "SELECT * FROM records UNION SELECT * FROM clients",
+    "SELECT * FROM ledger UNION SELECT * FROM clients",
     "SELECT set_config('role', 'kuber', true)",
     "SELECT pg_read_file('/etc/passwd')",
-    "SELECT * INTO copy FROM records",
-    "SELECT * FROM records FOR UPDATE",
-    "WITH d AS (DELETE FROM records RETURNING *) SELECT * FROM d",
+    "SELECT * INTO copy FROM ledger",
+    "SELECT * FROM ledger FOR UPDATE",
+    "WITH d AS (DELETE FROM ledger RETURNING *) SELECT * FROM d",
 ])
 def test_guard_rejects_everything_else(sql):
     with pytest.raises(UnsafeQuery):

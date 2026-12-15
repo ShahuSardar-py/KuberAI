@@ -6,7 +6,7 @@ from datetime import date, datetime
 
 from pydantic import BaseModel
 
-UNASSIGNED = "Unassigned"  # bucket for records with no `account` set
+UNASSIGNED = "Unassigned"  # bucket for records with no account
 
 
 class Account(BaseModel):

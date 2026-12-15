@@ -26,23 +26,23 @@ Fields:
   "title": short heading
   "chart": "bar" | "line" | "pie" | "kpi" | "table"   (line is only for month; kpi is a single number)
   "measure": "sum_amount" | "count" | "sum_gst" | "sum_tds"
-  "group_by": "month" | "category" | "party" | "status" | "none"   (party = client or vendor)
-  "filters": {"type": [...], "party": text, "category": text, "status": [...],
+  "group_by": "month" | "category" | "party" | "account" | "none"   (party = client or vendor)
+  "filters": {"direction": [...], "party": text, "category": text,
               "date_from": "YYYY-MM-DD", "date_to": "YYYY-MM-DD"}   (include only what is asked)
   "range": "all" | "this_month" | "last_month" | "this_quarter" | "this_year" | "this_fy" | "last_12_months"
 
-Record types: "invoice" is money from a client (revenue, sales, clients). "bill" and "expense" are
-money we spend (spend, cost, vendors). Status values: paid, due, overdue, pending.
+Direction: "credit" is money received (revenue, sales, clients). "debit" is money we spend
+(spend, cost, vendors). Every record is a credit or a debit; there are no invoice or bill records.
 
 If the request cannot be expressed with these fields (profit, margins, forecasts, ratios), reply
 {"unsupported": "what is missing"}.
 
 Request: pie chart of all the clients by revenue we get from them
 {"title": "Revenue by client", "chart": "pie", "measure": "sum_amount", "group_by": "party",
- "filters": {"type": ["invoice"]}, "range": "all"}
+ "filters": {"direction": ["credit"]}, "range": "all"}
 Request: monthly spend on cloud this year
 {"title": "Cloud spend by month", "chart": "line", "measure": "sum_amount", "group_by": "month",
- "filters": {"type": ["bill", "expense"], "category": "cloud"}, "range": "this_year"}"""
+ "filters": {"direction": ["debit"], "category": "cloud"}, "range": "this_year"}"""
 
 
 class PanelError(ValueError):

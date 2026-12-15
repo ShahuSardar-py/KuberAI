@@ -41,6 +41,7 @@ export interface FieldSpec {
   required: boolean;
   kind: "date" | "text" | "enum" | "amount";
   enum_values: string[];
+  in_template: boolean;
 }
 
 export async function getIngestionSchema(): Promise<FieldSpec[]> {
@@ -72,6 +73,7 @@ export interface TransformedRow {
   ok: boolean;
   data: Record<string, string | null> | null;
   errors: Record<string, string>;
+  raw: Record<string, string>; // the uploaded row as received; sent back on commit
 }
 
 export interface TransformResponse {
@@ -104,11 +106,17 @@ function toStringKeys(overrides: Overrides): Record<string, Record<string, strin
   return out;
 }
 
-export async function commitRows(rows: Record<string, string | null>[]): Promise<{ ingested: number }> {
+export interface CommitResult { ingested: number; added: number; merged: number; duplicates: number; }
+
+export async function commitRows(
+  rows: { data: Record<string, string | null>; raw: Record<string, string> }[],
+  defaultAccount: string,
+  filename: string | null,
+): Promise<CommitResult> {
   const res = await fetch("/api/ingestion/commit", {
     method: "POST",
     headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ rows }),
+    body: JSON.stringify({ rows, default_account: defaultAccount, filename }),
   });
   if (!res.ok) throw new Error((await safeDetail(res)) ?? `commit ${res.status}`);
   return res.json();
@@ -148,34 +156,6 @@ export function downloadTemplate(kind: "csv" | "xlsx") {
   a.click();
 }
 
-// ---------------------------------------------------------------- Records ----
-
-export interface LedgerRecord {
-  id: string;
-  date: string;
-  type: string;
-  party: string;
-  category: string;
-  amount: string;
-  gst_amount: string | null;
-  tds_amount: string | null;
-  currency: string;
-  status: string | null;
-  due_date: string | null;
-  paid_date: string | null;
-  account: string | null;
-  reference: string | null;
-  notes: string | null;
-  source: string;
-  created_at: string;
-}
-
-export async function listRecords(): Promise<LedgerRecord[]> {
-  const res = await fetch("/api/records");
-  if (!res.ok) throw new Error(`records ${res.status}`);
-  return res.json();
-}
-
 // ---------------------------------------------------------------- Metrics ----
 // The single source of truth for every number the dashboard shows. Backed by
 // a snapshot cache (see backend kuberai/metrics/) — `computed_at` is the
@@ -189,7 +169,6 @@ export interface KpiSet {
   revenue_this_month: number;
   revenue_last_month: number;
   receivables_outstanding: number;
-  payables_outstanding: number;
 }
 
 export interface CashflowMonth { month: string; inflow: number; outflow: number; }
@@ -307,6 +286,9 @@ export interface Invoice {
   tds_amount: number | null;
   currency: string;
   status: InvoiceStatus;
+  paid_amount: number;
+  outstanding: number;
+  linkable: number;
   paid_date: string | null;
   account: string | null;
   notes: string | null;
@@ -405,7 +387,7 @@ export type PanelChartType = "bar" | "line" | "pie" | "kpi" | "table";
 export interface PanelSpec {
   title: string;
   chart: PanelChartType;
-  group_by: "month" | "category" | "party" | "status" | "none";
+  group_by: "month" | "category" | "party" | "account" | "none";
   [key: string]: unknown;
 }
 
@@ -450,3 +432,50 @@ export async function pinPanel(spec: PanelSpec): Promise<DashboardWidget[]> {
   if (!res.ok) throw new Error((await safeDetail(res)) ?? `pin panel ${res.status}`);
   return res.json();
 }
+
+// ------------------------------------------------------------- Transactions --
+
+export interface Transaction {
+  id: string;
+  date: string;
+  amount: number; // signed
+  account: string;
+  party: string | null;
+  notes: string | null;
+  category: string | null;
+  reference: string | null;
+  gst_amount: number | null;
+  tds_amount: number | null;
+  origin: "statement" | "manual"; // uploaded | typed by hand
+  invoices: string[];
+  unlinked: number;
+}
+
+export interface NewTransaction {
+  date: string;
+  direction: "credit" | "debit";
+  amount: number;
+  account: string;
+  description: string; // saved as the record's notes
+  party: string | null;
+  category: string | null;
+  reference: string | null;
+  invoice_id: string | null;
+}
+
+async function json<T>(url: string, init?: RequestInit): Promise<T> {
+  const res = await fetch(url, init);
+  if (!res.ok) throw new Error((await safeDetail(res)) ?? `${url} ${res.status}`);
+  return res.json();
+}
+
+const postJson = (body: unknown): RequestInit => ({
+  method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body),
+});
+
+export const getTransactions = () => json<Transaction[]>("/api/transactions");
+export const createTransaction = (body: NewTransaction) => json<Transaction[]>("/api/transactions", postJson(body));
+export const linkTransaction = (id: string, invoice_id: string) =>
+  json<Transaction[]>(`/api/transactions/${id}/link`, postJson({ invoice_id }));
+export const deleteTransaction = (id: string) =>
+  json<Transaction[]>(`/api/transactions/${id}`, { method: "DELETE" });

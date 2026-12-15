@@ -4,13 +4,12 @@ from __future__ import annotations
 
 from dataclasses import dataclass, field
 from datetime import date
-from decimal import InvalidOperation
+from decimal import Decimal, InvalidOperation
 
 from dateutil import parser as dateparser
-from pydantic import ValidationError
 
 from kuberai.ingestion.mapping import Mapping
-from kuberai.ingestion.schema import FIELDS_BY_NAME, RecordIn, parse_decimal
+from kuberai.ingestion.schema import parse_decimal, parse_direction
 
 
 @dataclass
@@ -34,6 +33,10 @@ def _parse_date(raw: str) -> date:
     return dateparser.parse(raw, dayfirst=True, yearfirst=True).date()
 
 
+def _number(cell: str) -> Decimal | None:
+    return None if cell.strip() in ("", "-") else parse_decimal(cell)
+
+
 def transform_row(
     index: int,
     raw: dict[str, str],
@@ -43,56 +46,75 @@ def transform_row(
     """`overrides` (field name -> user-typed value) take priority over the mapped
     cell — this is how the preview table lets someone fix a missing/bad value
     by hand instead of having the whole row silently skipped."""
-    values: dict[str, object] = {}
-    errors: dict[str, str] = {}
     overrides = overrides or {}
+    errors: dict[str, str] = {}
 
-    for field_name, spec in FIELDS_BY_NAME.items():
-        if field_name in overrides:
-            cell = (overrides[field_name] or "").strip()
-        else:
-            header = mapping.get(field_name)
-            cell = raw.get(header, "") if header else ""
-            cell = (cell or "").strip()
+    def cell(name: str) -> str:
+        if name in overrides:
+            return (overrides[name] or "").strip()
+        header = mapping.get(name)
+        return (raw.get(header, "") or "").strip() if header else ""
 
-        if not cell:
-            if spec.required:
-                errors[field_name] = "required"
-            # else: leave the key unset so RecordIn applies its own default/None
-            continue
-
-        try:
-            if spec.kind == "date":
-                values[field_name] = _parse_date(cell).isoformat()
-            elif spec.kind == "amount":
-                values[field_name] = str(parse_decimal(cell))
-            elif spec.kind == "enum":
-                norm = cell.strip().lower()
-                if norm not in spec.enum_values:
-                    errors[field_name] = f"must be one of {', '.join(spec.enum_values)}"
-                else:
-                    values[field_name] = norm
-            else:
-                values[field_name] = cell
-        except (ValueError, InvalidOperation, OverflowError):
-            kind_hint = "a date" if spec.kind == "date" else "a number" if spec.kind == "amount" else "text"
-            errors[field_name] = f"could not read as {kind_hint}: {cell!r}"
-
-    result = RowResult(index=index, raw=raw, data=values, errors=errors)
-    if errors:
-        return result
+    data: dict[str, str | None] = {}
+    for name in ("party", "category", "account", "reference", "notes"):
+        data[name] = cell(name) or None
+    data["currency"] = (cell("currency") or "INR").upper()
 
     try:
-        record = RecordIn.model_validate(values)
-    except ValidationError as e:
-        for err in e.errors():
-            fname = str(err["loc"][0]) if err["loc"] else "_"
-            errors[fname] = err["msg"]
-        result.errors = errors
-        return result
+        data["date"] = _parse_date(cell("date")).isoformat() if cell("date") else None
+        if data["date"] is None:
+            errors["date"] = "required"
+    except (ValueError, OverflowError):
+        errors["date"] = f"could not read as a date: {cell('date')!r}"
 
-    result.data = {k: (str(v) if v is not None else None) for k, v in record.model_dump(mode="json").items()}
-    result.ok = True
+    def money(name: str) -> Decimal | None:
+        try:
+            return _number(cell(name))
+        except (ValueError, InvalidOperation, OverflowError):
+            errors[name] = f"could not read as a number: {cell(name)!r}"
+            return None
+
+    debit, credit, amount, balance = money("debit"), money("credit"), money("amount"), money("balance")
+    direction_cell = cell("direction")
+    direction: str | None = None
+    value: Decimal | None = None
+
+    if errors.keys() & {"debit", "credit", "amount"}:
+        pass  # already reported
+    elif debit and credit:
+        errors["amount"] = "both debit and credit are filled"
+    elif debit or credit:
+        direction, value = ("debit", debit) if debit else ("credit", credit)
+    elif amount:
+        if direction_cell:
+            direction = parse_direction(direction_cell)
+            if direction is None:
+                errors["direction"] = "must be credit or debit"
+        elif "direction" in mapping or "direction" in overrides:
+            errors["direction"] = "required: credit or debit"
+        else:
+            direction = "debit" if amount < 0 else "credit"  # a single signed column
+        value = amount
+    else:
+        errors["amount"] = "required"
+
+    if value is not None:
+        value = abs(value)
+        data["amount"] = str(value)
+    data["direction"] = direction
+
+    for name in ("gst_amount", "tds_amount"):
+        v = money(name)
+        if v is None:
+            data[name] = None
+        elif v < 0 or (value is not None and v > value):
+            errors[name] = "must be between 0 and the amount"
+        else:
+            data[name] = str(v)
+    data["balance"] = str(balance) if balance is not None else None
+
+    result = RowResult(index=index, raw=raw, data=data, errors=errors)
+    result.ok = not errors
     return result
 
 
