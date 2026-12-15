@@ -11,6 +11,11 @@ import {
 
 type Tab = "business" | "accounts";
 
+const MONTHS = ["January", "February", "March", "April", "May", "June", "July", "August", "September",
+  "October", "November", "December"];
+const longDate = (iso: string) =>
+  new Date(`${iso}T00:00:00`).toLocaleDateString(undefined, { day: "numeric", month: "short", year: "numeric" });
+
 const KIND_LABEL: Record<AccountKind, string> = {
   current: "Current", savings: "Savings", credit_card: "Credit card", cash: "Cash", other: "Other",
 };
@@ -44,6 +49,7 @@ function BusinessTab() {
   const [name, setName] = useState(settings.business_name);
   const [currency, setCurrency] = useState<Currency>(settings.base_currency as Currency);
   const [gstin, setGstin] = useState(settings.gstin ?? "");
+  const [fyMonth, setFyMonth] = useState(settings.fy_start_month);
   const [saving, setSaving] = useState(false);
   const [note, setNote] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -52,16 +58,17 @@ function BusinessTab() {
     setName(settings.business_name);
     setCurrency(settings.base_currency as Currency);
     setGstin(settings.gstin ?? "");
+    setFyMonth(settings.fy_start_month);
   }, [settings]);
 
   const dirty = name.trim() !== settings.business_name || currency !== settings.base_currency
-    || (gstin.trim().toUpperCase() !== (settings.gstin ?? ""));
+    || (gstin.trim().toUpperCase() !== (settings.gstin ?? "")) || fyMonth !== settings.fy_start_month;
 
   async function save() {
     setSaving(true); setError(null); setNote(null);
     try {
       await updateSettings({
-        business_name: name, base_currency: currency,
+        business_name: name, base_currency: currency, fy_start_month: fyMonth,
         gstin: gstin.trim() === "" && settings.gstin === null ? undefined : gstin,
       });
       refresh();
@@ -92,6 +99,14 @@ function BusinessTab() {
             {CURRENCIES.map((c) => (
               <option key={c} value={c}>{c} {CURRENCY_SYMBOLS[c]}</option>
             ))}
+          </select>
+        </Field>
+        <Field label="Financial year starts"
+          hint={settings.financial_year
+            ? `Now in ${settings.financial_year}: ${longDate(settings.financial_year_start)} to ${longDate(settings.financial_year_end)}.`
+            : undefined}>
+          <select style={{ ...input }} value={fyMonth} onChange={(e) => setFyMonth(Number(e.target.value))}>
+            {MONTHS.map((m, i) => <option key={m} value={i + 1}>1 {m}</option>)}
           </select>
         </Field>
         <Field label="GSTIN (optional)" hint="15-character format, e.g. 27AAPFU0939F1ZV.">

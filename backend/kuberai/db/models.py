@@ -20,6 +20,7 @@ from sqlalchemy import (
     Index,
     Integer,
     MetaData,
+    SmallInteger,
     String,
     Table,
     Text,
@@ -327,6 +328,8 @@ settings = Table(
     Column("business_name", String(128), nullable=False, server_default="My Business"),
     Column("base_currency", String(8), nullable=False, server_default="INR"),  # display + default for new records
     Column("gstin", String(16), nullable=True),
+    Column("fy_start_month", SmallInteger, nullable=False, server_default="4"),  # 1-12; the FY starts on the 1st
     Column("updated_at", DateTime(timezone=True), server_default=func.now(), onupdate=func.now(),
            nullable=False),
+    CheckConstraint("fy_start_month BETWEEN 1 AND 12", name="ck_settings_fy_start_month"),
 )

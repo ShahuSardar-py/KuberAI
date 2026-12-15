@@ -40,3 +40,32 @@ def test_last4_rules_live_on_the_account_schema():
     assert UpdateAccount(account_last4="").account_last4 == ""  # clear sentinel
     with pytest.raises(ValueError, match="empty"):
         UpdateAccount(name="  ")
+
+
+def test_financial_year_for_an_april_start():
+    from datetime import date
+
+    from kuberai.settings.fiscal import financial_year
+
+    assert financial_year(date(2026, 12, 15), 4) == ("FY 2026-27", date(2026, 4, 1), date(2027, 3, 31))
+    assert financial_year(date(2027, 3, 31), 4) == ("FY 2026-27", date(2026, 4, 1), date(2027, 3, 31))
+    assert financial_year(date(2027, 4, 1), 4) == ("FY 2027-28", date(2027, 4, 1), date(2028, 3, 31))
+    assert financial_year(date(2026, 1, 10), 4) == ("FY 2025-26", date(2025, 4, 1), date(2026, 3, 31))
+
+
+def test_financial_year_for_a_calendar_year_and_a_century_rollover():
+    from datetime import date
+
+    from kuberai.settings.fiscal import financial_year
+
+    assert financial_year(date(2026, 6, 1), 1) == ("FY 2026", date(2026, 1, 1), date(2026, 12, 31))
+    assert financial_year(date(2099, 5, 1), 4)[0] == "FY 2099-00"
+    assert financial_year(date(2026, 12, 15), 12) == ("FY 2026-27", date(2026, 12, 1), date(2027, 11, 30))
+
+
+def test_fy_start_month_must_be_a_real_month():
+    with pytest.raises(ValueError, match="between 1 and 12"):
+        SettingsIn(fy_start_month=0)
+    with pytest.raises(ValueError, match="between 1 and 12"):
+        SettingsIn(fy_start_month=13)
+    assert SettingsIn(fy_start_month=4).fy_start_month == 4

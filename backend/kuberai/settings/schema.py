@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+from datetime import date
+
 from pydantic import BaseModel, field_validator
 
 CURRENCIES = ("INR", "USD", "EUR", "GBP", "AED", "SGD", "AUD", "CAD")
@@ -9,12 +11,25 @@ class Settings(BaseModel):
     business_name: str
     base_currency: str
     gstin: str | None
+    fy_start_month: int
+    # derived from fy_start_month and today; read-only
+    financial_year: str
+    financial_year_start: date
+    financial_year_end: date
 
 
 class SettingsIn(BaseModel):
     business_name: str | None = None
     base_currency: str | None = None
     gstin: str | None = None  # pass "" to clear
+    fy_start_month: int | None = None  # 1 = January ... 12 = December
+
+    @field_validator("fy_start_month")
+    @classmethod
+    def _month(cls, v: int | None) -> int | None:
+        if v is not None and not 1 <= v <= 12:
+            raise ValueError("Financial year start month must be between 1 and 12")
+        return v
 
     @field_validator("base_currency")
     @classmethod

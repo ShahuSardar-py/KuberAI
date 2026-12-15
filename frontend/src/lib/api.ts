@@ -266,10 +266,16 @@ export interface Settings {
   business_name: string;
   base_currency: string;
   gstin: string | null;
+  fy_start_month: number; // 1 = January ... 12 = December
+  // derived by the server from fy_start_month and today
+  financial_year: string;
+  financial_year_start: string;
+  financial_year_end: string;
 }
+export type SettingsUpdate = Partial<Pick<Settings, "business_name" | "base_currency" | "gstin" | "fy_start_month">>;
 
 export const getSettings = () => json<Settings>("/api/settings");
-export const updateSettings = (body: Partial<Settings>) =>
+export const updateSettings = (body: SettingsUpdate) =>
   json<Settings>("/api/settings", {
     method: "PATCH", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body),
   });

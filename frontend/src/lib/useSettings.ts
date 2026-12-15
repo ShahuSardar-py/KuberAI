@@ -1,7 +1,10 @@
 import { createContext, useContext, useEffect, useState, type ReactNode, createElement } from "react";
 import { getSettings, type Settings } from "./api";
 
-const DEFAULTS: Settings = { business_name: "My Business", base_currency: "INR", gstin: null };
+const DEFAULTS: Settings = {
+  business_name: "My Business", base_currency: "INR", gstin: null, fy_start_month: 4,
+  financial_year: "", financial_year_start: "", financial_year_end: "",
+};
 
 interface Ctx { settings: Settings; refresh: () => void; }
 const SettingsContext = createContext<Ctx>({ settings: DEFAULTS, refresh: () => {} });
