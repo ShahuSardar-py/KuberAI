@@ -36,7 +36,7 @@ def _records_select():
     return (
         select(
             transactions.c.id, transactions.c.date, transactions.c.amount.label("signed"),
-            transactions.c.is_transfer, categories.c.name.label("category"),
+            transactions.c.is_transfer, transactions.c.gst_amount, categories.c.name.label("category"),
             func.coalesce(transactions.c.party, clients.c.name).label("party"),
             accounts.c.name.label("account"),
         )
@@ -81,7 +81,8 @@ async def fetch_invoice_rows(session: AsyncSession) -> list[dict]:
     rows = (await session.execute(
         select(
             invoices.c.id, invoices.c.status, invoices.c.amount, invoices.c.tds_amount,
-            invoices.c.due_date, clients.c.name.label("party"), paid.label("paid"),
+            invoices.c.gst_amount, invoices.c.issue_date, invoices.c.due_date,
+            clients.c.name.label("party"), paid.label("paid"),
         ).join(clients, clients.c.id == invoices.c.client_id)
     )).mappings().all()
     out = []

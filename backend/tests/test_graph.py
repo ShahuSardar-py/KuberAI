@@ -12,7 +12,8 @@ def metrics() -> DashboardMetrics:
         kpis={
             "cash_position": 500000, "burn_this_month": 100000, "burn_last_month": 0,
             "runway_months": 5.0, "revenue_this_month": 0, "revenue_last_month": 0,
-            "receivables_outstanding": 30000, "payables_outstanding": 0,
+            "receivables_outstanding": 30000, "expenses_this_month": 100000, "expenses_last_month": 0,
+            "fy_revenue": 0, "fy_expenses": 100000, "gst_output": 0, "gst_input": 0, "gst_net_payable": 0,
         },
         cashflow_trend={"months": [{"month": "2026-12", "inflow": 0, "outflow": 100000}]},
         spend_by_category={"categories": [
@@ -21,7 +22,7 @@ def metrics() -> DashboardMetrics:
         receivables_aging={"rows": [
             {"party": "Acme", "due_date": "2026-12-01", "amount": 20000, "status": "due", "age_days": 12},
             {"party": "Zen", "due_date": "2026-12-30", "amount": 10000, "status": "due", "age_days": -17},
-        ]},
+        ], "overdue_total": 20000, "overdue_count": 1},
         computed_at=datetime(2026, 12, 13, tzinfo=UTC),
     )
 

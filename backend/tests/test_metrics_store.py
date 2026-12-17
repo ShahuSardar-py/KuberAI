@@ -160,3 +160,74 @@ def test_all_input_hashes_fit_the_db_column_width():
     assert len(compute_cashflow_trend(rows, "2026-12").input_hash) == 64
     assert len(compute_category_trend(rows, "Cloud Hosting", "2026-12").input_hash) == 64
     assert len(compute_receivables_aging(invoices, date(2026, 12, 13)).input_hash) == 64
+
+
+def test_kpis_expenses_are_money_out_in_the_month_and_ignore_transfers():
+    rows = [
+        row(id="1", date="2026-12-03", direction="debit", amount=400),
+        row(id="2", date="2026-11-03", direction="debit", amount=250),
+        row(id="3", date="2026-12-04", direction="credit", amount=900),
+        row(id="4", date="2026-12-05", direction="debit", amount=999, is_transfer=True),
+    ]
+    value = compute_kpis(rows, [], "2026-12", 0.0).value
+    assert (value["expenses_this_month"], value["expenses_last_month"]) == (400, 250)
+
+
+def test_kpis_financial_year_to_date_starts_on_the_given_day_and_stops_at_the_period():
+    rows = [
+        row(id="1", date="2026-03-31", direction="credit", amount=1000),  # last financial year
+        row(id="2", date="2026-04-01", direction="credit", amount=200),  # first day of this one
+        row(id="3", date="2026-12-10", direction="credit", amount=300),
+        row(id="4", date="2026-09-10", direction="debit", amount=50),
+        row(id="5", date="2027-01-05", direction="credit", amount=777),  # after the period month
+    ]
+    value = compute_kpis(rows, [], "2026-12", 0.0, fy_start="2026-04-01").value
+    assert (value["fy_revenue"], value["fy_expenses"]) == (500, 50)
+
+
+def test_kpis_financial_year_defaults_to_the_calendar_year():
+    rows = [row(id="1", date="2025-12-31", amount=100), row(id="2", date="2026-01-01", amount=40)]
+    assert compute_kpis(rows, [], "2026-12", 0.0).value["fy_revenue"] == 40
+
+
+def test_kpis_gst_output_is_invoices_issued_this_month_and_input_is_money_out():
+    invoices = [
+        inv(id="a", issue_date="2026-12-02", gst_amount=180.0),
+        inv(id="b", issue_date="2026-12-20", gst_amount=90.0, status="paid"),
+        inv(id="c", issue_date="2026-12-21", gst_amount=500.0, status="cancelled"),  # never billed
+        inv(id="d", issue_date="2026-11-30", gst_amount=700.0),  # another month
+        inv(id="e", issue_date="2026-12-09", gst_amount=None),
+    ]
+    rows = [
+        row(id="1", date="2026-12-05", direction="debit", amount=1180, gst_amount=180.0),
+        row(id="2", date="2026-11-05", direction="debit", amount=590, gst_amount=90.0),
+        row(id="3", date="2026-12-06", direction="credit", amount=1180, gst_amount=180.0),  # receipt, not output
+    ]
+    value = compute_kpis(rows, invoices, "2026-12", 0.0).value
+    assert (value["gst_output"], value["gst_input"], value["gst_net_payable"]) == (270, 180, 90)
+
+
+def test_kpis_gst_net_is_negative_when_input_exceeds_output():
+    rows = [row(id="1", date="2026-12-05", direction="debit", amount=1180, gst_amount=180.0)]
+    assert compute_kpis(rows, [], "2026-12", 0.0).value["gst_net_payable"] == -180
+
+
+def test_kpis_hash_changes_when_the_financial_year_start_does():
+    a = compute_kpis([], [], "2026-12", 0.0, fy_start="2026-04-01").input_hash
+    assert a != compute_kpis([], [], "2026-12", 0.0, fy_start="2026-01-01").input_hash
+
+
+def test_receivables_aging_totals_overdue_by_status_or_by_age():
+    invoices = [
+        inv(id="1", party="A", status="overdue", amount=1000, due_date="2026-12-01"),
+        inv(id="2", party="B", status="due", amount=500, due_date="2026-12-05"),  # past due, status not refreshed yet
+        inv(id="3", party="C", status="due", amount=300, due_date="2026-12-30"),  # not due yet
+        inv(id="4", party="D", status="paid", amount=999, due_date="2026-11-01"),
+    ]
+    value = compute_receivables_aging(invoices, date(2026, 12, 13)).value
+    assert (value["overdue_total"], value["overdue_count"]) == (1500, 2)
+
+
+def test_receivables_aging_with_nothing_unpaid_has_no_overdue():
+    value = compute_receivables_aging([], date(2026, 12, 13)).value
+    assert (value["overdue_total"], value["overdue_count"]) == (0, 0)

@@ -71,7 +71,10 @@ def month_range(end_period: str, months: int) -> list[str]:
 
 # --- kpis ---------------------------------------------------------------------
 
-def compute_kpis(rows: list[dict], invoice_rows: list[dict], period: str, cash_position: float) -> MetricResult:
+def compute_kpis(
+    rows: list[dict], invoice_rows: list[dict], period: str, cash_position: float,
+    fy_start: str | None = None,
+) -> MetricResult:
     """`period` is the "as of" month, "YYYY-MM". `rows` are the records (credits
     and debits); `invoice_rows` are the invoices, which alone decide receivables.
 
@@ -79,7 +82,14 @@ def compute_kpis(rows: list[dict], invoice_rows: list[dict], period: str, cash_p
     account balances (opening balance + credits - debits per account), a real
     source of truth rather than a floating aggregate. Burn and revenue are
     flows for the month, read straight from the records.
+
+    `fy_start` ("YYYY-MM-DD") is the first day of the financial year containing
+    `period`; without it the year is taken to be the calendar year.
+    GST: output is what invoices issued this month charged, input is what the
+    month's money-out records paid. Money-in records are left out of output so a
+    sale recorded as both an invoice and a receipt is not counted twice.
     """
+    fy_start = fy_start or f"{period[:4]}-01-01"
     last_period = prev_month(period)
     flows = _flows(rows)
 
@@ -90,6 +100,12 @@ def compute_kpis(rows: list[dict], invoice_rows: list[dict], period: str, cash_p
         return total("debit", month) - total("credit", month)
 
     burn_this = burn_for(period)
+    fy_flows = [r for r in flows if r["date"] >= fy_start and _month(r) <= period]
+    gst_output = round(sum(
+        r.get("gst_amount") or 0 for r in invoice_rows
+        if r.get("status") != "cancelled" and (r.get("issue_date") or "")[:7] == period), 2)
+    gst_input = round(sum(
+        r.get("gst_amount") or 0 for r in flows if r["direction"] == "debit" and _month(r) == period), 2)
     value = KpiSet(
         cash_position=cash_position,
         burn_this_month=burn_this,
@@ -100,14 +116,21 @@ def compute_kpis(rows: list[dict], invoice_rows: list[dict], period: str, cash_p
         receivables_outstanding=sum(
             r.get("outstanding", r["amount"]) for r in invoice_rows if r.get("status") in UNPAID_STATUSES
         ),
+        expenses_this_month=total("debit", period),
+        expenses_last_month=total("debit", last_period),
+        fy_revenue=round(sum(r["amount"] for r in fy_flows if r["direction"] == "credit"), 2),
+        fy_expenses=round(sum(r["amount"] for r in fy_flows if r["direction"] == "debit"), 2),
+        gst_output=gst_output,
+        gst_input=gst_input,
+        gst_net_payable=round(gst_output - gst_input, 2),
     )
     return MetricResult(
         value=value.model_dump(mode="json"),
         record_ids=[r["id"] for r in flows],
         input_hash=hashlib.sha256(
-            (_fingerprint(rows, ("amount", "direction", "date"))
-             + _fingerprint(invoice_rows, ("amount", "status", "outstanding"))
-             + f"cash_position:{cash_position}").encode()
+            (_fingerprint(rows, ("amount", "direction", "date", "gst_amount"))
+             + _fingerprint(invoice_rows, ("amount", "status", "outstanding", "issue_date", "gst_amount"))
+             + f"cash_position:{cash_position}fy_start:{fy_start}").encode()
         ).hexdigest(),
     )
 
@@ -217,7 +240,9 @@ def compute_receivables_aging(invoice_rows: list[dict], as_of: date) -> MetricRe
         ),
         key=lambda r: (r.due_date is None, r.due_date or ""),
     )
-    value = ReceivablesAging(rows=out_rows)
+    overdue = [r for r in out_rows if r.status == "overdue" or (r.age_days or 0) > 0]
+    value = ReceivablesAging(
+        rows=out_rows, overdue_total=round(sum(r.amount for r in overdue), 2), overdue_count=len(overdue))
     return MetricResult(
         value=value.model_dump(mode="json"),
         record_ids=[],  # lineage ids point at records; invoices are not records

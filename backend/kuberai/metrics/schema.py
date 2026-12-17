@@ -7,7 +7,7 @@ from typing import Literal
 
 from pydantic import BaseModel
 
-SCRIPT_VERSION = "2"  # bump whenever a compute function's logic changes meaningfully
+SCRIPT_VERSION = "3"  # bump whenever a compute function's logic changes meaningfully
 
 
 class MetricResult(BaseModel):
@@ -28,6 +28,13 @@ class KpiSet(BaseModel):
     revenue_this_month: float  # money received (credits) this month
     revenue_last_month: float
     receivables_outstanding: float  # what unpaid invoices still owe
+    expenses_this_month: float  # money out (debits) this month
+    expenses_last_month: float
+    fy_revenue: float  # money in since the financial year began, up to and including this month
+    fy_expenses: float  # money out over the same span
+    gst_output: float  # GST charged on invoices issued this month (cancelled ones excluded)
+    gst_input: float  # GST paid on money-out records this month
+    gst_net_payable: float  # output - input; negative means credit to carry forward
 
 
 # --- cashflow trend ------------------------------------------------------------
@@ -79,6 +86,8 @@ class ReceivableRow(BaseModel):
 
 class ReceivablesAging(BaseModel):
     rows: list[ReceivableRow]
+    overdue_total: float  # what is owed on invoices past their due date
+    overdue_count: int
 
 
 # --- the combined dashboard response --------------------------------------------

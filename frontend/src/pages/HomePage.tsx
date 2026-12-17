@@ -4,7 +4,6 @@ import KpiCard, { type Kpi } from "../components/KpiCard";
 import CashflowChart from "../charts/CashflowChart";
 import SpendByCategory from "../panels/SpendByCategory";
 import ReceivablesAging from "../panels/ReceivablesAging";
-import AlertsInsights from "../panels/AlertsInsights";
 import PanelSpinner from "../panels/PanelSpinner";
 import AgentWidget from "../panels/AgentWidget";
 import { WIDGETS_CHANGED_EVENT } from "../components/CommandBar";
@@ -13,6 +12,20 @@ import {
   type DashboardMetrics, type DashboardWidget,
 } from "../lib/api";
 import { money, pct } from "../lib/format";
+import { useSettings } from "../lib/useSettings";
+
+// Change versus last month, as the card's sub-line. `upIsGood` says which direction is the good one
+// (money in rising is good, money out rising is not).
+function versusLast(now: number, last: number, upIsGood: boolean): Pick<Kpi, "sub" | "tone"> {
+  if (last === 0) return { sub: "no prior month to compare" };
+  const change = ((now - last) / Math.abs(last)) * 100;
+  if (change === 0) return { sub: "same as last month" };
+  const up = change > 0;
+  return {
+    sub: `${up ? "▲" : "▼"} ${pct(Math.abs(change))} vs last month`,
+    tone: up === upIsGood ? "pos" : "neg",
+  };
+}
 
 function buildKpis(k: DashboardMetrics["kpis"]): Kpi[] {
   const burnDeltaPct = k.burn_last_month !== 0
@@ -43,12 +56,43 @@ function buildKpis(k: DashboardMetrics["kpis"]): Kpi[] {
   ];
 }
 
+function buildKpiRow2(m: DashboardMetrics, fy: string): Kpi[] {
+  const k = m.kpis;
+  const overdue = m.receivables_aging;
+  const fyLabel = fy || "This financial year";
+  return [
+    {
+      label: "Money in (this month)", value: money(k.revenue_this_month),
+      ...versusLast(k.revenue_this_month, k.revenue_last_month, true),
+      note: `${fyLabel}: ${money(k.fy_revenue)}`,
+    },
+    {
+      label: "Money out (this month)", value: money(k.expenses_this_month),
+      ...versusLast(k.expenses_this_month, k.expenses_last_month, false),
+      note: `${fyLabel}: ${money(k.fy_expenses)}`,
+    },
+    {
+      label: "Overdue receivables", value: money(overdue.overdue_total),
+      sub: overdue.overdue_count > 0
+        ? `${overdue.overdue_count} invoice${overdue.overdue_count > 1 ? "s" : ""} past due`
+        : "nothing past due",
+      tone: overdue.overdue_count > 0 ? "neg" : "pos",
+    },
+    {
+      label: "GST payable (this month)", value: money(k.gst_net_payable),
+      sub: k.gst_net_payable < 0 ? "credit to carry forward" : "charged minus paid",
+      note: `charged ${money(k.gst_output)} · paid ${money(k.gst_input)}`,
+    },
+  ];
+}
+
 function formatAsOf(iso: string): string {
   const d = new Date(iso);
   return d.toLocaleString(undefined, { month: "short", day: "numeric", hour: "2-digit", minute: "2-digit" });
 }
 
 export default function HomePage() {
+  const { settings } = useSettings();
   const [data, setData] = useState<DashboardMetrics | null>(null);
   const [widgets, setWidgets] = useState<DashboardWidget[]>([]);
   const [error, setError] = useState<string | null>(null);
@@ -123,21 +167,21 @@ export default function HomePage() {
 
       <div style={{ display: "grid", gap: 20, gridTemplateColumns: "repeat(4, 1fr)" }}>
         {buildKpis(data.kpis).map((k) => <KpiCard key={k.label} k={k} />)}
+        {buildKpiRow2(data, settings.financial_year).map((k) => <KpiCard key={k.label} k={k} />)}
       </div>
 
       <div style={{ display: "grid", gap: 20, gridTemplateColumns: "minmax(0, 2.1fr) minmax(0, 1fr)" }}>
         <Panel title="Cashflow (12-month trend)">
           <CashflowChart points={cashflowPoints} />
         </Panel>
+        <Panel title="Panel Spinner" badge="AI Agent" glow><PanelSpinner onPinned={setWidgets} /></Panel>
+      </div>
+
+      <div style={{ display: "grid", gap: 20, gridTemplateColumns: "repeat(2, minmax(0, 1fr))" }}>
+        <Panel title="Receivables Aging"><ReceivablesAging rows={data.receivables_aging.rows} /></Panel>
         <Panel title="Spend by Category (this month)">
           <SpendByCategory categories={data.spend_by_category.categories} />
         </Panel>
-      </div>
-
-      <div style={{ display: "grid", gap: 20, gridTemplateColumns: "repeat(3, 1fr)" }}>
-        <Panel title="Receivables Aging"><ReceivablesAging rows={data.receivables_aging.rows} /></Panel>
-        <Panel title="Alerts & Insights"><AlertsInsights /></Panel>
-        <Panel title="Panel Spinner" badge="AI Agent"><PanelSpinner onPinned={setWidgets} /></Panel>
       </div>
 
       {widgets.length > 0 && (

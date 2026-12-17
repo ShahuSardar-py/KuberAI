@@ -1,14 +1,18 @@
 import type { ReactNode } from "react";
 
-interface Props { title: string; actions?: ReactNode; badge?: string; children: ReactNode; }
+interface Props { title: string; actions?: ReactNode; badge?: string; glow?: boolean; children: ReactNode; }
+
+// Marks a special (AI) feature. Same logo-orange glow as the command bar, so the two read as one family.
+const GLOW_BORDER = "rgba(232, 140, 50, 0.55)";
+const GLOW_SHADOW = "0 0 14px rgba(232, 140, 50, 0.28), 0 0 4px rgba(232, 140, 50, 0.18)";
 
 // Card panel: hairline border, soft radius, roomy padding. Header title reads
 // as a normal heading (not a tiny uppercase label), matching the dashboard spec.
-export default function Panel({ title, actions, badge, children }: Props) {
+export default function Panel({ title, actions, badge, glow, children }: Props) {
   return (
     <section style={{
-      background: "var(--surface)", border: "1px solid var(--border)",
-      borderRadius: "var(--radius)", boxShadow: "var(--shadow)",
+      background: "var(--surface)", border: `1px solid ${glow ? GLOW_BORDER : "var(--border)"}`,
+      borderRadius: "var(--radius)", boxShadow: glow ? GLOW_SHADOW : "var(--shadow)",
       display: "flex", flexDirection: "column", minWidth: 0,
     }}>
       <header style={{

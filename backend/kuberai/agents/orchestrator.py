@@ -50,6 +50,12 @@ def format_metrics(m: DashboardMetrics) -> str:
         f"Runway: {runway}",
         f"Money received this month: {_inr(k.revenue_this_month)}",
         f"Money received last month: {_inr(k.revenue_last_month)}",
+        f"Money spent this month: {_inr(k.expenses_this_month)}",
+        f"Money spent last month: {_inr(k.expenses_last_month)}",
+        f"Money received so far this financial year: {_inr(k.fy_revenue)}",
+        f"Money spent so far this financial year: {_inr(k.fy_expenses)}",
+        (f"GST this month: charged on invoices {_inr(k.gst_output)}, paid on purchases {_inr(k.gst_input)}, "
+         f"net payable {_inr(k.gst_net_payable)} (counts only GST entered on invoices and records)"),
         f"Receivables outstanding (clients owe us): {_inr(k.receivables_outstanding)}",
         "",
         "Monthly cashflow (months with activity):",

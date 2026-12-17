@@ -169,6 +169,13 @@ export interface KpiSet {
   revenue_this_month: number;
   revenue_last_month: number;
   receivables_outstanding: number;
+  expenses_this_month: number;
+  expenses_last_month: number;
+  fy_revenue: number; // money in since the financial year began
+  fy_expenses: number;
+  gst_output: number; // charged on invoices issued this month
+  gst_input: number; // paid on money-out records this month
+  gst_net_payable: number; // negative = credit to carry forward
 }
 
 export interface CashflowMonth { month: string; inflow: number; outflow: number; }
@@ -177,7 +184,10 @@ export interface DashboardMetrics {
   kpis: KpiSet;
   cashflow_trend: { months: CashflowMonth[] };
   spend_by_category: { categories: import("../panels/SpendByCategory").SpendCategoryRow[] };
-  receivables_aging: { rows: import("../panels/ReceivablesAging").ReceivableRow[] };
+  receivables_aging: {
+    rows: import("../panels/ReceivablesAging").ReceivableRow[];
+    overdue_total: number; overdue_count: number;
+  };
   computed_at: string;
 }
 

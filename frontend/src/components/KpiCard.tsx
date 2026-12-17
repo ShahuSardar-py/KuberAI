@@ -1,4 +1,4 @@
-export interface Kpi { label: string; value: string; sub: string; tone?: "pos" | "neg"; link?: string; }
+export interface Kpi { label: string; value: string; sub: string; note?: string; tone?: "pos" | "neg"; link?: string; }
 
 export default function KpiCard({ k }: { k: Kpi }) {
   const toneColor = k.tone === "neg" ? "var(--neg)" : "var(--accent)";
@@ -16,6 +16,7 @@ export default function KpiCard({ k }: { k: Kpi }) {
       ) : (
         <div className="num" style={{ fontSize: "var(--fs-sm)", color: toneColor }}>{k.sub}</div>
       )}
+      {k.note && <div className="num" style={{ fontSize: "var(--fs-xs)", color: "var(--text-3)" }}>{k.note}</div>}
     </div>
   );
 }

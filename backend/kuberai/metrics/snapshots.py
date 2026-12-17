@@ -27,8 +27,10 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from kuberai.accounts.service import total_balance
 from kuberai.db.engine import get_sessionmaker
 from kuberai.db.models import metric_snapshot_sources, metric_snapshots
+from kuberai.db.models import settings as settings_table
 from kuberai.metrics import queries, store
 from kuberai.metrics.schema import SCRIPT_VERSION, DashboardMetrics
+from kuberai.settings.fiscal import financial_year
 
 DEFAULT_TENANT = "default"
 DEFAULT_WORKSPACE = "default"
@@ -58,12 +60,19 @@ async def _fetch_rows_for(session: AsyncSession, metric_key: str, period: str) -
     raise ValueError(f"unknown metric_key: {metric_key}")
 
 
+async def _fy_start(session: AsyncSession, period: str) -> str:
+    """First day of the financial year that contains the period's month, from Settings."""
+    month = (await session.execute(select(settings_table.c.fy_start_month))).scalar() or 4
+    year, m = (int(x) for x in period.split("-"))
+    return financial_year(date(year, m, 1), month)[1].isoformat()
+
+
 def _compute(
     metric_key: str, rows: list[dict], period: str, cash_position: float = 0.0,
-    invoice_rows: list[dict] | None = None,
+    invoice_rows: list[dict] | None = None, fy_start: str | None = None,
 ):
     if metric_key == "kpis":
-        return store.compute_kpis(rows, invoice_rows or [], period, cash_position)
+        return store.compute_kpis(rows, invoice_rows or [], period, cash_position, fy_start)
     if metric_key == "cashflow_trend":
         return store.compute_cashflow_trend(rows, period)
     if metric_key == "spend_by_category":
@@ -80,7 +89,8 @@ async def _recompute_and_save(
     rows = await _fetch_rows_for(session, metric_key, period)
     cash_position = await total_balance(session) if metric_key == "kpis" else 0.0
     invoice_rows = await queries.fetch_invoice_rows(session) if metric_key == "kpis" else None
-    result = _compute(metric_key, rows, period, cash_position, invoice_rows)
+    fy_start = await _fy_start(session, period) if metric_key == "kpis" else None
+    result = _compute(metric_key, rows, period, cash_position, invoice_rows, fy_start)
     computed_at = datetime.now(UTC)
 
     stmt = pg_insert(metric_snapshots).values(
