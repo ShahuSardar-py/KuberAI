@@ -74,3 +74,20 @@ class InvoiceStatusUpdate(BaseModel):
     status: Literal["paid", "cancelled", "due"]
     paid_date: date | None = None
     account: str | None = None
+
+
+class InvoicePaymentIn(BaseModel):
+    """A receipt recorded against this invoice. Creates a credit transaction and links it."""
+    date: date
+    amount: float
+    account: str
+    tds_amount: float | None = None
+    reference: str | None = None
+    notes: str | None = None
+
+    @field_validator("amount")
+    @classmethod
+    def amount_positive(cls, v: float) -> float:
+        if v <= 0:
+            raise ValueError("Payment amount must be positive")
+        return v

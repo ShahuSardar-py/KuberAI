@@ -4,8 +4,8 @@ import QuickEntry from "../components/QuickEntry";
 import { cell, input, outline, primary } from "../components/forms";
 import { money } from "../lib/format";
 import {
-  createTransaction, deleteTransaction, getAccounts, getInvoices, getTransactions, linkTransaction,
-  type Account, type Invoice, type Transaction,
+  createTransaction, deleteTransaction, getAccounts, getBills, getClients, getInvoices, getTransactions,
+  linkTransaction, type Account, type Bill, type Client, type Invoice, type Transaction,
 } from "../lib/api";
 
 
@@ -15,6 +15,8 @@ const invoiceLabel = (i: Invoice) =>
 export default function RecordsPage() {
   const [rows, setRows] = useState<Transaction[] | null>(null);
   const [invoices, setInvoices] = useState<Invoice[]>([]);
+  const [bills, setBills] = useState<Bill[]>([]);
+  const [clients, setClients] = useState<Client[]>([]);
   const [accounts, setAccounts] = useState<Account[]>([]);
   const [error, setError] = useState<string | null>(null);
   const [selecting, setSelecting] = useState(false);
@@ -22,6 +24,8 @@ export default function RecordsPage() {
 
   const refreshChoices = () => {
     getInvoices().then((all) => setInvoices(all.filter((i) => i.linkable > 0))).catch(() => {});
+    getBills().then((all) => setBills(all.filter((b) => b.linkable > 0))).catch(() => {});
+    getClients().then(setClients).catch(() => {});
     getAccounts().then(setAccounts).catch(() => {});
   };
   useEffect(() => {
@@ -89,7 +93,7 @@ export default function RecordsPage() {
     <div style={{ maxWidth: 1200, margin: "0 auto", display: "flex", flexDirection: "column", gap: 16 }}>
       {error && <div className="val-neg" style={{ fontSize: "var(--fs-sm)" }}>⚠ {error}</div>}
       <Panel title="Records" badge={rows ? `${rows.length}` : undefined}>
-        <QuickEntry accounts={accounts} invoices={invoices} recent={rows ?? []}
+        <QuickEntry accounts={accounts} invoices={invoices} bills={bills} clients={clients}
           onSave={(body) => change(() => createTransaction(body))} />
 
         {rows && rows.length > 0 && (

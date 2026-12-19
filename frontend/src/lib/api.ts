@@ -385,6 +385,80 @@ export async function setInvoiceStatus(
   return res.json();
 }
 
+export interface Installment {
+  transaction_id: string;
+  allocation_amount: number;
+  date: string;
+  direction: "credit" | "debit";
+  full_amount: number;
+  tds_amount: number | null;
+  account: string;
+  reference: string | null;
+  notes: string | null;
+}
+export interface PaymentIn {
+  date: string; amount: number; account: string;
+  tds_amount?: number | null; reference?: string | null; notes?: string | null;
+}
+
+export const getInvoiceInstallments = (id: string) =>
+  json<Installment[]>(`/api/invoices/${id}/installments`);
+export const recordInvoicePayment = (id: string, body: PaymentIn) =>
+  json<Invoice[]>(`/api/invoices/${id}/payments`, {
+    method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body),
+  });
+
+// ------------------------------------------------------------------ Bills --
+// Vendor invoices. Same shape as Invoice but for money-out, with a vendor bill number and
+// `itc_eligible` marking GST that can be claimed back against output GST.
+
+export type BillStatus = InvoiceStatus;
+
+export interface Bill {
+  id: string;
+  party_id: string;
+  party_name: string;
+  bill_number: string;
+  issue_date: string;
+  due_date: string;
+  category: string;
+  amount: number;
+  gst_amount: number | null;
+  tds_amount: number | null;
+  itc_eligible: boolean;
+  currency: string;
+  status: BillStatus;
+  paid_amount: number;
+  outstanding: number;
+  linkable: number;
+  paid_date: string | null;
+  account: string | null;
+  notes: string | null;
+  created_at: string;
+}
+export interface BillIn {
+  party_id: string; bill_number: string; issue_date: string; due_date: string;
+  category?: string; amount: number; gst_amount?: number | null; tds_amount?: number | null;
+  itc_eligible?: boolean; currency?: string; notes?: string | null;
+}
+
+export const getBills = () => json<Bill[]>("/api/bills");
+export const createBill = (body: BillIn) =>
+  json<Bill[]>("/api/bills", {
+    method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body),
+  });
+export const setBillStatus = (
+  id: string, body: { status: BillStatus; paid_date?: string | null; account?: string | null },
+) => json<Bill[]>(`/api/bills/${id}/status`, {
+  method: "PATCH", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body),
+});
+export const getBillInstallments = (id: string) =>
+  json<Installment[]>(`/api/bills/${id}/installments`);
+export const recordBillPayment = (id: string, body: PaymentIn) =>
+  json<Bill[]>(`/api/bills/${id}/payments`, {
+    method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body),
+  });
+
 // ------------------------------------------------------------- Dashboard widgets --
 // The agent-added half of the dashboard: fixed panels (KPIs, cashflow, spend,
 // receivables) are plain components with no backing row here. A widget only
@@ -505,6 +579,7 @@ export interface Transaction {
   tds_amount: number | null;
   origin: "statement" | "manual"; // uploaded | typed by hand
   invoices: string[];
+  bills: string[];
   unlinked: number;
 }
 
@@ -520,6 +595,7 @@ export interface NewTransaction {
   gst_amount: number | null;
   tds_amount: number | null;
   invoice_id: string | null;
+  bill_id: string | null;
 }
 
 async function json<T>(url: string, init?: RequestInit): Promise<T> {

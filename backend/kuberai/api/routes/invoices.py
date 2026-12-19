@@ -4,9 +4,17 @@ from __future__ import annotations
 
 from fastapi import APIRouter, HTTPException
 
+from kuberai.bills.schema import Installment
 from kuberai.db.engine import get_sessionmaker
-from kuberai.invoices.schema import Invoice, InvoiceIn, InvoiceStatusUpdate
-from kuberai.invoices.service import create_invoice, list_invoices, refresh_overdue, set_status
+from kuberai.invoices.schema import Invoice, InvoiceIn, InvoicePaymentIn, InvoiceStatusUpdate
+from kuberai.invoices.service import (
+    create_invoice,
+    list_installments,
+    list_invoices,
+    record_payment,
+    refresh_overdue,
+    set_status,
+)
 
 router = APIRouter(prefix="/api/invoices", tags=["invoices"])
 
@@ -60,5 +68,27 @@ async def patch_invoice_status(invoice_id: str, body: InvoiceStatusUpdate) -> li
         except ValueError as exc:
             raise HTTPException(status_code=404, detail=str(exc)) from exc
 
+    await _resync()
+    return await _refreshed_list()
+
+
+@router.get("/{invoice_id}/installments", response_model=list[Installment])
+async def get_invoice_installments(invoice_id: str) -> list[Installment]:
+    sm = get_sessionmaker()
+    async with sm() as session:
+        return await list_installments(session, invoice_id)
+
+
+@router.post("/{invoice_id}/payments", response_model=list[Invoice], status_code=201)
+async def post_invoice_payment(invoice_id: str, body: InvoicePaymentIn) -> list[Invoice]:
+    sm = get_sessionmaker()
+    try:
+        async with sm() as session, session.begin():
+            await record_payment(
+                session, invoice_id, body.date, body.amount, body.account,
+                body.tds_amount, body.reference, body.notes,
+            )
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
     await _resync()
     return await _refreshed_list()

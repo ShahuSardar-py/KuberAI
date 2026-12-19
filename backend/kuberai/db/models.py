@@ -225,26 +225,31 @@ raw_rows = Table(
     UniqueConstraint("tenant_id", "workspace_id", "source", "row_hash", name="uq_raw_row_hash"),
 )
 
+# Vendor invoices (what we owe). Mirror of the `invoices` table shape, but for money-out.
+# `itc_eligible` marks a GST paid that can be claimed back against output GST.
 bills = Table(
     "bills",
     metadata,
     *_scope(),
     Column("party_id", UUID(as_uuid=True), ForeignKey("clients.id", ondelete="RESTRICT"), nullable=False),
-    Column("kind", String(8), nullable=False, server_default="bill"),  # bill | expense
-    Column("bill_number", String(64), nullable=True),
+    Column("bill_number", String(64), nullable=False),  # vendor's own bill number
     Column("issue_date", Date, nullable=False),
-    Column("due_date", Date, nullable=True),
-    Column("category_id", UUID(as_uuid=True), ForeignKey("categories.id"), nullable=True),
+    Column("due_date", Date, nullable=False),
+    Column("category", String(64), nullable=False, server_default="Services"),
     Column("amount", DECIMAL(14, 2), nullable=False),
     Column("gst_amount", DECIMAL(14, 2), nullable=True),
-    Column("tds_amount", DECIMAL(14, 2), nullable=True),  # counts towards settlement
+    Column("tds_amount", DECIMAL(14, 2), nullable=True),
+    Column("itc_eligible", Boolean, nullable=False, server_default="true"),
     Column("currency", String(8), nullable=False, server_default="INR"),
-    Column("cancelled", Boolean, nullable=False, server_default="false"),
+    Column("status", String(16), nullable=False, server_default="due"),
+    Column("paid_date", Date, nullable=True),
+    Column("account", String(128), nullable=True),  # account the money went out of, when marked paid
     Column("notes", Text, nullable=True),
     Column("raw_row_id", UUID(as_uuid=True), ForeignKey("raw_rows.id"), nullable=True),
     _created_at(),
+    UniqueConstraint("tenant_id", "workspace_id", "party_id", "bill_number", name="uq_bill_scope_vendor_number"),
     CheckConstraint("amount > 0", name="ck_bill_amount_positive"),
-    CheckConstraint("kind IN ('bill', 'expense')", name="ck_bill_kind"),
+    CheckConstraint("status IN ('due', 'overdue', 'paid', 'cancelled')", name="ck_bill_status"),
 )
 
 transactions = Table(

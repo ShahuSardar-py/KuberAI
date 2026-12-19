@@ -17,6 +17,7 @@ from kuberai.accounts.schema import UNASSIGNED
 from kuberai.db.models import (
     accounts,
     allocations,
+    bills,
     categories,
     clients,
     invoices,
@@ -106,6 +107,67 @@ async def link_invoice(session: AsyncSession, transaction_id, invoice_id: str) -
                            account=txn["account_name"])
 
 
+async def _bill(session: AsyncSession, bill_id) -> dict:
+    row = (await session.execute(select(bills).where(bills.c.id == bill_id))).mappings().first()
+    if row is None:
+        raise ValueError("Bill not found")
+    return dict(row)
+
+
+async def _set_bill(session: AsyncSession, bill, **values) -> None:
+    await session.execute(bills.update().where(bills.c.id == bill["id"]).values(**values))
+
+
+async def _paid_on_bill(session: AsyncSession, bill_id) -> float:
+    return float((await session.execute(
+        select(func.coalesce(func.sum(allocations.c.amount), 0))
+        .where(allocations.c.bill_id == bill_id)
+    )).scalar_one())
+
+
+async def link_bill(session: AsyncSession, transaction_id, bill_id: str) -> None:
+    """Allocate a debit to a vendor bill; the bill's status follows."""
+    txn = (await session.execute(
+        select(transactions, accounts.c.name.label("account_name"))
+        .join(accounts, accounts.c.id == transactions.c.account_id)
+        .where(transactions.c.id == transaction_id)
+    )).mappings().first()
+    if txn is None:
+        raise ValueError("Transaction not found")
+    if txn["amount"] >= 0:
+        raise ValueError("Only money paid (debit) can be linked to a vendor bill")
+    bill = await _bill(session, bill_id)
+    if bill["status"] == "cancelled":
+        raise ValueError("That bill is cancelled")
+
+    used = (await session.execute(
+        select(func.coalesce(func.sum(allocations.c.amount), 0))
+        .where(allocations.c.transaction_id == txn["id"])
+    )).scalar_one()
+    tds = float(bill["tds_amount"] or 0)
+    paid = await _paid_on_bill(session, bill["id"])
+    room = linkable(bill["status"], float(bill["amount"]), tds, paid)
+    amount = min(round(float(abs(txn["amount"]) - used), 2), room)
+    if amount <= 0:
+        raise ValueError("Nothing left to link: the bill is settled or the payment is used up")
+
+    await session.execute(allocations.insert().values(
+        id=uuid.uuid4(), transaction_id=txn["id"], bill_id=bill["id"],
+        amount=Decimal(str(amount)),
+    ))
+    await session.execute(
+        transactions.update().where(transactions.c.id == txn["id"]).values(party_id=bill["party_id"])
+    )
+    if not txn["party"]:
+        name = (await session.execute(
+            select(clients.c.name).where(clients.c.id == bill["party_id"]))).scalar()
+        await session.execute(transactions.update().where(transactions.c.id == txn["id"]).values(party=name))
+    fully = paid + amount >= net_due(float(bill["amount"]), tds) - 0.005
+    if fully and bill["status"] != "paid":
+        await _set_bill(session, bill, status="paid", paid_date=txn["date"],
+                        account=txn["account_name"])
+
+
 async def _client_id(session: AsyncSession, name: str | None):
     """An existing client with this name (any case), so typed names join up with Receivables."""
     if not name:
@@ -118,6 +180,8 @@ async def _client_id(session: AsyncSession, name: str | None):
 async def add_manual(session: AsyncSession, body: ManualTransactionIn) -> None:
     if body.invoice_id and body.direction != "credit":
         raise ValueError("Only money received (credit) can be linked to an invoice")
+    if body.bill_id and body.direction != "debit":
+        raise ValueError("Only money paid (debit) can be linked to a vendor bill")
     signed = Decimal(str(body.amount)) * (1 if body.direction == "credit" else -1)
     party = (body.party or "").strip() or None
     txn_id = uuid.uuid4()
@@ -132,6 +196,8 @@ async def add_manual(session: AsyncSession, body: ManualTransactionIn) -> None:
     ))
     if body.invoice_id:
         await link_invoice(session, txn_id, body.invoice_id)
+    if body.bill_id:
+        await link_bill(session, txn_id, body.bill_id)
 
 
 async def delete_transaction(session: AsyncSession, transaction_id: str) -> None:
@@ -164,12 +230,18 @@ async def list_transactions(session: AsyncSession) -> list[Transaction]:
         .outerjoin(clients, clients.c.id == transactions.c.party_id)
         .order_by(transactions.c.date.desc(), transactions.c.created_at.desc())
     )).mappings().all()
-    links: dict = {}
+    inv_links: dict = {}
     for txn_id, number, amount in (await session.execute(
         select(allocations.c.transaction_id, invoices.c.invoice_number, allocations.c.amount)
         .join(invoices, invoices.c.id == allocations.c.invoice_id)
     )).all():
-        links.setdefault(txn_id, []).append((number, float(amount)))
+        inv_links.setdefault(txn_id, []).append((number, float(amount)))
+    bill_links: dict = {}
+    for txn_id, number, amount in (await session.execute(
+        select(allocations.c.transaction_id, bills.c.bill_number, allocations.c.amount)
+        .join(bills, bills.c.id == allocations.c.bill_id)
+    )).all():
+        bill_links.setdefault(txn_id, []).append((number, float(amount)))
     return [
         Transaction(
             id=str(r["id"]), date=r["date"], amount=float(r["amount"]), account=r["account_name"],
@@ -177,8 +249,12 @@ async def list_transactions(session: AsyncSession) -> list[Transaction]:
             category=r["category_name"], reference=r["reference"],
             gst_amount=None if r["gst_amount"] is None else float(r["gst_amount"]),
             tds_amount=None if r["tds_amount"] is None else float(r["tds_amount"]),
-            origin=r["origin"], invoices=[n for n, _ in links.get(r["id"], [])],
-            unlinked=round(abs(float(r["amount"])) - sum(a for _, a in links.get(r["id"], [])), 2),
+            origin=r["origin"],
+            invoices=[n for n, _ in inv_links.get(r["id"], [])],
+            bills=[n for n, _ in bill_links.get(r["id"], [])],
+            unlinked=round(abs(float(r["amount"]))
+                           - sum(a for _, a in inv_links.get(r["id"], []))
+                           - sum(a for _, a in bill_links.get(r["id"], [])), 2),
         )
         for r in rows
     ]

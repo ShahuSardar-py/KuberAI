@@ -7,12 +7,15 @@ from __future__ import annotations
 from datetime import date
 from decimal import Decimal
 
+from sqlalchemy import select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from kuberai.accounts import queries as account_queries
 from kuberai.accounts.schema import UNASSIGNED
+from kuberai.bills.schema import Installment
 from kuberai.clients import queries as client_queries
+from kuberai.db.models import accounts, allocations, transactions
 from kuberai.invoices import queries
 from kuberai.invoices.schema import Invoice, InvoiceIn
 from kuberai.transactions import service as transaction_service
@@ -114,3 +117,51 @@ async def refresh_overdue(session: AsyncSession) -> None:
     for r in await queries.fetch_invoices(session):
         if r["status"] == "due" and date.fromisoformat(r["due_date"]) < today:
             await queries.update_invoice(session, r["id"], status="overdue")
+
+
+async def record_payment(
+    session: AsyncSession, invoice_id: str, date_: date, amount: float,
+    account: str, tds_amount: float | None, reference: str | None, notes: str | None,
+) -> None:
+    """Record a (possibly partial) receipt against an invoice: makes a credit record and links it."""
+    invoice = await queries.fetch_invoice(session, invoice_id)
+    if invoice is None:
+        raise ValueError("Invoice not found")
+    if invoice["status"] == "cancelled":
+        raise ValueError("That invoice is cancelled")
+    room = linkable(invoice["status"], invoice["amount"], invoice["tds_amount"], invoice["paid_amount"])
+    if amount > room + 0.005:
+        raise ValueError(f"Receipt of {amount:,.2f} exceeds the outstanding {room:,.2f}")
+    await transaction_service.add_manual(session, ManualTransactionIn(
+        date=date_, direction="credit", amount=amount,
+        account=(account or "").strip() or await _receiving_account(session, None),
+        party=invoice["client_name"], category=invoice["category"],
+        reference=reference or invoice["invoice_number"],
+        tds_amount=tds_amount,
+        description=notes or f"Payment for {invoice['invoice_number']}",
+        invoice_id=invoice_id,
+    ))
+
+
+async def list_installments(session: AsyncSession, invoice_id: str) -> list[Installment]:
+    rows = (await session.execute(
+        select(
+            transactions.c.id, transactions.c.date, transactions.c.amount, transactions.c.reference,
+            transactions.c.notes, transactions.c.tds_amount, accounts.c.name.label("account_name"),
+            allocations.c.amount.label("allocation_amount"),
+        )
+        .select_from(allocations.join(transactions, transactions.c.id == allocations.c.transaction_id)
+                     .join(accounts, accounts.c.id == transactions.c.account_id))
+        .where(allocations.c.invoice_id == invoice_id)
+        .order_by(transactions.c.date, transactions.c.created_at)
+    )).mappings().all()
+    return [
+        Installment(
+            transaction_id=str(r["id"]), allocation_amount=float(r["allocation_amount"]),
+            date=r["date"],
+            direction="credit" if float(r["amount"]) > 0 else "debit",
+            full_amount=abs(float(r["amount"])),
+            tds_amount=None if r["tds_amount"] is None else float(r["tds_amount"]),
+            account=r["account_name"], reference=r["reference"], notes=r["notes"],
+        ) for r in rows
+    ]

@@ -18,7 +18,13 @@ class ManualTransactionIn(BaseModel):
     gst_amount: float | None = Field(default=None, ge=0)
     tds_amount: float | None = Field(default=None, ge=0)
     invoice_id: str | None = None
+    bill_id: str | None = None
 
+    @model_validator(mode="after")
+    def _one_document(self):
+        if self.invoice_id and self.bill_id:
+            raise ValueError("A payment can be linked to an invoice or a bill, not both")
+        return self
 
     @model_validator(mode="after")
     def _tax_within_amount(self):
@@ -30,6 +36,10 @@ class ManualTransactionIn(BaseModel):
 
 class LinkIn(BaseModel):
     invoice_id: str
+
+
+class LinkBillIn(BaseModel):
+    bill_id: str
 
 
 class Transaction(BaseModel):
@@ -45,4 +55,5 @@ class Transaction(BaseModel):
     tds_amount: float | None
     origin: Literal["statement", "manual"]
     invoices: list[str]  # linked invoice numbers
+    bills: list[str]  # linked vendor bill numbers
     unlinked: float  # part of the amount not tied to any document
